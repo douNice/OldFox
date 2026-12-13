@@ -12,7 +12,7 @@
 2. **极端行情一键紧急平仓与撤单**：
    - 前往 `/admin/security`（**账户与应急**），执行「撤销所有挂单」或「全平持仓」（需输入二次确认口令）。
 3. **环境变量物理熔断**：
-   - 在 `backend/.env` 中设置 `ASTRA_TRADING_PAUSED=true`，然后重启服务使其立即生效。
+   - 在 `src/api/.env` 中设置 `ASTRA_TRADING_PAUSED=true`，然后重启服务使其立即生效。
 
 ---
 
@@ -34,8 +34,8 @@ docker compose logs -f --tail=120 astraquant-backend
 curl -sS http://127.0.0.1:8080/api/v1/health
 ```
 
-> **提示**：切勿删除持久化挂载目录 `backend/data`、`backend/logs` 和 `backend/backups`。如误删除 `backend/.env`，`docker-entrypoint.sh` 会阻断挂载目录异常并提示修复命令；请使用：
-> `rm -rf backend/.env && cp backend/env.example backend/.env && chmod 600 backend/.env` 后再启动。
+> **提示**：切勿删除持久化挂载目录 `src/api/data`、`src/api/logs` 和 `src/api/backups`。如误删除 `src/api/.env`，`docker-entrypoint.sh` 会阻断挂载目录异常并提示修复命令；请使用：
+> `rm -rf src/api/.env && cp src/api/env.example src/api/.env && chmod 600 src/api/.env` 后再启动。
 
 ---
 
@@ -59,16 +59,16 @@ curl -sS http://127.0.0.1:8080/api/v1/health
 - **查看后端健康快照**：
   `curl -s http://127.0.0.1:8080/api/v1/health`
 - **手工运行一轮市场因子快照**：
-  `cd /app/backend && python3 scripts/market_radar.py`
+  `cd /app/src/api && python3 scripts/market_radar.py`
 - **手工单次执行 AI 决策周期**：
-  `cd /app/backend && python3 scripts/ai_brain_trader.py`
+  `cd /app/src/api && python3 scripts/ai_brain_trader.py`
 - **手工同步 OKX 历史台账与资金费率**：
-  `cd /app/backend && python3 scripts/sync_full_ledger.py`
+  `cd /app/src/api && python3 scripts/sync_full_ledger.py`
 - **手工运行一次闭环策略复盘**：
-  `cd /app/backend && python3 scripts/self_improvement_engine.py`
+  `cd /app/src/api && python3 scripts/self_improvement_engine.py`
 - **手工触发全量多通道加密备份**：
-  `cd /app/backend && python3 scripts/nightly_backup_and_clean.py --all-enabled`
+  `cd /app/src/api && python3 scripts/nightly_backup_and_clean.py --all-enabled`
 - **磁盘空间与日志轮转清理**：
-  `cd /app/backend && python3 scripts/cleanup_disk.py`
+  `cd /app/src/api && python3 scripts/cleanup_disk.py`
 
-> **注意**：`backend/.env` 与 `backend/data/.secrets*` 包含管理员凭据与交易密钥，请定期通过 `/admin/notify` 和 `/admin/backup` 确认离线加密备份通道（WebDAV / S3 / Telegram / 邮箱）可用。
+> **注意**：`src/api/.env` 与 `src/api/data/.secrets*` 包含管理员凭据与交易密钥，请定期通过 `/admin/notify` 和 `/admin/backup` 确认离线加密备份通道（WebDAV / S3 / Telegram / 邮箱）可用。

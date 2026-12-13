@@ -1,0 +1,217 @@
+<script setup lang="ts">
+/**
+ * AccountPage.vue · 后台「机器人账户」
+ * 交易所 API 账户的只读快照：权益/可用余额、未实现与已实现盈亏、
+ * 保证金占用、当前持仓与在途挂单。数据全部来自 `/api/all` 的
+ * account / positions / pending_orders 三段，本页不写入任何状态。
+ */
+import { computed, onMounted, ref } from 'vue';
+import { RefreshCw } from 'lucide-vue-next';
+import PageHeader from '../../components/admin/PageHeader.vue';
+import BaseEmpty from '../../components/base/BaseEmpty.vue';
+import { useApi } from '../../composables/useApi';
+import { useI18n } from '../../composables/useI18n';
+import { editionState } from '../../config/edition';
+
+const { api } = useApi();
+const { t } = useI18n();
+
+const loading = ref(true);
+const loadError = ref('');
+const account = ref<Record<string, any>>({});
+const positions = ref<any[]>([]);
+const orders = ref<any[]>([]);
+const updatedAt = ref('');
+
+async function load() {
+  loading.value = true;
+  loadError.value = '';
+  try {
+    const res = await api('/api/all');
+    account.value = res.account || {};
+    positions.value = Array.isArray(res.positions) ? res.positions : [];
+    orders.value = Array.isArray(res.pending_orders) ? res.pending_orders : [];
+    updatedAt.value = String(res.timestamp || '');
+  } catch (e: any) {
+    loadError.value = e?.message || String(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(load);
+
+/** 缺值一律 `--`，绝不以 0 冒充未知 */
+const num = (v: any): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const fmt = (v: any, digits = 2): string => {
+  const n = num(v);
+  return n === null
+    ? '--'
+    : n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+};
+const fmtU = (v: any, digits = 2): string => (num(v) === null ? '--' : `${fmt(v, digits)} U`);
+const pct = (v: any): string => (num(v) === null ? '--' : `${fmt(v, 1)}%`);
+const tone = (v: any): string => {
+  const n = num(v);
+  return n === null ? '' : n > 0 ? 'up' : n < 0 ? 'down' : '';
+};
+
+/** 主指标：权益 / 可用 / 保证金占用 / 未实现盈亏 */
+const primaryCards = computed(() => {
+  const upl = account.value.pos_upl_total ?? account.value.upl;
+  return [
+    { label: t('admin.account.cards.totalEq'), value: fmtU(account.value.total_eq), sub: '', toneValue: null as any },
+    { label: t('admin.account.cards.availEq'), value: fmtU(account.value.avail_eq), sub: '', toneValue: null as any },
+    {
+      label: t('admin.account.cards.margin'),
+      value: fmtU(account.value.total_pos_margin),
+      sub: `${t('admin.account.cards.marginUsage')} ${pct(account.value.margin_usage_pct)}`,
+      toneValue: null as any,
+    },
+    { label: t('admin.account.cards.upl'), value: fmtU(upl), sub: '', toneValue: upl ?? null },
+  ];
+});
+
+/** 次指标：现金余额、累计已实现/净盈亏、收益率、手续费、本金基准、持仓数 */
+const secondaryCards = computed(() => [
+  { label: t('admin.account.cards.cashBal'), value: fmtU(account.value.cash_bal), toneValue: null as any },
+  { label: t('admin.account.cards.cumRealized'), value: fmtU(account.value.cum_realized_pnl), toneValue: account.value.cum_realized_pnl ?? null },
+  { label: t('admin.account.cards.cumNet'), value: fmtU(account.value.cum_net_pnl), toneValue: account.value.cum_net_pnl ?? null },
+  { label: t('admin.account.cards.roi'), value: pct(account.value.cum_roi_pct), toneValue: account.value.cum_roi_pct ?? null },
+  { label: t('admin.account.cards.fees'), value: fmtU(account.value.cum_total_fees), toneValue: null as any },
+  { label: t('admin.account.cards.initialCapital'), value: fmtU(account.value.initial_capital), toneValue: null as any },
+  { label: t('admin.account.cards.positions'), value: String(positions.value.length), toneValue: null as any },
+]);
+
+/* ── 持仓 / 挂单字段读取（兼容后端两种命名） ─────────────────────────────── */
+const posSymbol = (p: any) =>
+  String(p.instId || p.inst_id || p.name || '--').replace('-USDT-SWAP', '').replace('-SWAP', '').replace('_USDT', '');
+const posSide = (p: any) => String(p.side || p.posSide || '').toLowerCase();
+const posSize = (p: any) => p.pos_sz ?? p.sz ?? p.pos;
+const posEntry = (p: any) => p.avgPx ?? p.avg_px ?? p.entry_px;
+const posMark = (p: any) => p.markPx ?? p.mark_px;
+const posMargin = (p: any) => p.margin_usdt ?? p.margin;
+const posUpl = (p: any) => p.upl;
+const posLiq = (p: any) => p.liqPx ?? p.liq_px ?? p.liq;
+</script>
+
+<template>
+  <div class="space-y-5">
+    <PageHeader
+      :title="t('admin.account.title')"
+      :description="t('admin.account.desc')"
+      :badge="editionState.api_label || editionState.venue"
+    >
+      <template #actions>
+        <span v-if="updatedAt" class="text-3xs font-mono text-[var(--ink-3)]">
+          {{ t('admin.account.updatedAt') }} {{ updatedAt }}
+        </span>
+        <button type="button" class="btn btn-quiet btn-sm" :disabled="loading" @click="load">
+          <RefreshCw class="w-3.5 h-3.5 shrink-0" :class="{ 'animate-spin': loading }" aria-hidden="true" />
+          <span class="ml-1.5">{{ t('admin.account.refresh') }}</span>
+        </button>
+      </template>
+    </PageHeader>
+
+    <p v-if="loadError" class="text-xs down" role="alert">{{ t('admin.account.loadError') }}：{{ loadError }}</p>
+
+    <!-- 主指标 -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div
+        v-for="c in primaryCards"
+        :key="c.label"
+        class="rounded-lg border border-[var(--line-1)] bg-[var(--surface-1)] p-4"
+      >
+        <div class="text-3xs uppercase tracking-wider text-[var(--ink-3)]">{{ c.label }}</div>
+        <div class="mt-1.5 text-lg font-semibold font-mono" :class="tone(c.toneValue)">{{ c.value }}</div>
+        <div v-if="c.sub" class="mt-1 text-3xs font-mono text-[var(--ink-3)]">{{ c.sub }}</div>
+      </div>
+    </div>
+
+    <!-- 次指标 -->
+    <div class="rounded-lg border border-[var(--line-1)] bg-[var(--surface-1)] px-4 py-3">
+      <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-x-4 gap-y-3">
+        <div v-for="c in secondaryCards" :key="c.label">
+          <div class="text-3xs text-[var(--ink-3)]">{{ c.label }}</div>
+          <div class="mt-0.5 text-xs font-mono font-semibold" :class="tone(c.toneValue)">{{ c.value }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 当前持仓 -->
+    <section class="rounded-lg border border-[var(--line-1)] bg-[var(--surface-1)] p-4">
+      <h2 class="text-xs font-semibold mb-2 text-[var(--ink-1)]">{{ t('admin.account.pos.title') }}</h2>
+      <BaseEmpty v-if="!positions.length" :text="t('admin.account.pos.empty')" />
+      <div v-else class="overflow-x-auto">
+        <table class="table w-full" :aria-label="t('admin.account.pos.title')">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('admin.account.pos.symbol') }}</th>
+              <th scope="col">{{ t('admin.account.pos.side') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.pos.size') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.pos.entry') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.pos.mark') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.pos.margin') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.pos.upl') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.pos.liq') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in positions" :key="posSymbol(p) + posSide(p)">
+              <td class="font-mono font-semibold">{{ posSymbol(p) }}</td>
+              <td>
+                <span :class="posSide(p) === 'short' ? 'down' : 'up'">
+                  {{ posSide(p) === 'short' ? t('admin.account.pos.short') : t('admin.account.pos.long') }}
+                </span>
+              </td>
+              <td class="col-num font-mono">{{ fmt(posSize(p), 0) }}</td>
+              <td class="col-num font-mono">{{ fmt(posEntry(p)) }}</td>
+              <td class="col-num font-mono">{{ fmt(posMark(p)) }}</td>
+              <td class="col-num font-mono">{{ fmtU(posMargin(p)) }}</td>
+              <td class="col-num font-mono" :class="tone(posUpl(p))">{{ fmtU(posUpl(p)) }}</td>
+              <td class="col-num font-mono">{{ fmt(posLiq(p)) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 在途挂单 -->
+    <section class="rounded-lg border border-[var(--line-1)] bg-[var(--surface-1)] p-4">
+      <h2 class="text-xs font-semibold mb-2 text-[var(--ink-1)]">{{ t('admin.account.orders.title') }}</h2>
+      <BaseEmpty v-if="!orders.length" :text="t('admin.account.orders.empty')" />
+      <div v-else class="overflow-x-auto">
+        <table class="table w-full" :aria-label="t('admin.account.orders.title')">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('admin.account.orders.symbol') }}</th>
+              <th scope="col">{{ t('admin.account.orders.dir') }}</th>
+              <th scope="col">{{ t('admin.account.orders.type') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.orders.price') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.orders.size') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.orders.notional') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.orders.margin') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.orders.lever') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="o in orders" :key="o.ordId || (o.instId + String(o.px))">
+              <td class="font-mono font-semibold">{{ o.name || o.inst || o.instId }}</td>
+              <td :class="o.side === 'sell' ? 'down' : 'up'">{{ o.side_label || o.side }}</td>
+              <td class="font-mono text-3xs">{{ o.ord_type || '--' }}</td>
+              <td class="col-num font-mono">{{ fmt(o.px) }}</td>
+              <td class="col-num font-mono">{{ fmt(o.sz, 0) }}</td>
+              <td class="col-num font-mono">{{ fmtU(o.notional_usdt) }}</td>
+              <td class="col-num font-mono">{{ fmtU(o.margin_usdt) }}</td>
+              <td class="col-num font-mono">{{ o.lever || '--' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</template>

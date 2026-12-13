@@ -4,7 +4,7 @@
 
 **自托管 7×24 Gate.io V4 USDT 永续合约 AI 量化决策与控制终端**
 
-**简体中文** · [English](README.en.md) · [系统文档](https://github.com/laomobiji/OldFox) · [Gate 官方 20% 返佣通道](https://www.gatewebsite.com/share/LAOMOBIJ) · [TradeSkill 技能库](https://tradeskill.si/exchanges/gate.html)
+**简体中文** · [English](README.en.md) · [系统文档](https://github.com/laomobiji/OldFox) · [Gate 官方 20% 返佣通道](https://www.gatewebsite.com/share/LAOMOBIJ)
 
 </div>
 
@@ -32,15 +32,15 @@
 
 | 实盘看板 | AI 决策时序流 |
 |---|---|
-| ![实盘看板](backend/docs/images/v920_dashboard.png) | ![AI 决策](backend/docs/images/v920_decisions.png) |
+| ![实盘看板](src/api/docs/images/v920_dashboard.png) | ![AI 决策](src/api/docs/images/v920_decisions.png) |
 
 | 决策详情抽屉 | 策略复盘 |
 |---|---|
-| ![决策详情](backend/docs/images/v920_cot_drawer.png) | ![策略复盘](backend/docs/images/v920_review.png) |
+| ![决策详情](src/api/docs/images/v920_cot_drawer.png) | ![策略复盘](src/api/docs/images/v920_review.png) |
 
 | 交易台账 | 后台控制台 |
 |---|---|
-| ![交易台账](backend/docs/images/v920_ledger.png) | ![后台控制台](backend/docs/images/v920_admin_strategy.png) |
+| ![交易台账](src/api/docs/images/v920_ledger.png) | ![后台控制台](src/api/docs/images/v920_admin_strategy.png) |
 
 ## 快速启动
 
@@ -49,8 +49,8 @@
 ```bash
 git clone https://github.com/laomobiji/OldFox.git
 cd OldFox
-cp backend/env.example backend/.env
-# 编辑 backend/.env：填入 Gate API Key / Secret Key 与大模型配置
+cp src/api/env.example src/api/.env
+# 编辑 src/api/.env：填入 Gate API Key / Secret Key 与大模型配置
 docker compose up -d --build
 ```
 
@@ -59,8 +59,8 @@ docker compose up -d --build
 ```powershell
 git clone https://github.com/laomobiji/OldFox.git
 cd OldFox
-copy backend\env.example backend\.env
-# 编辑 backend\.env 后启动
+copy src\api\env.example src\api\.env
+# 编辑 src\api\.env 后启动
 .\start.ps1
 ```
 
@@ -68,7 +68,7 @@ copy backend\env.example backend\.env
 
 ## 最小配置
 
-`backend/.env` 里真正必须填的只有这几项：
+`src/api/.env` 里真正必须填的只有这几项：
 
 ```dotenv
 # Gate V4：只需双钥，不需要 Passphrase
@@ -90,11 +90,6 @@ LLM_MODEL=deepseek-v4-1-flash-261017
 
 - **新户 20% 手续费返佣**：[gatewebsite.com/share/LAOMOBIJ](https://www.gatewebsite.com/share/LAOMOBIJ) · [国际站](https://www.gate.com/share/LAOMOBIJ)（邀请码 `LAOMOBIJ`）
 - **可选渠道归因**：仅当管理员显式开启且配置 `ASTRA_GATE_CHANNEL_ID` 时，下单请求头才附带 `X-Gate-Channel-Id`；默认完全关闭。
-
-## 姊妹项目：TradeSkill
-
-- **Gate 免密投研与 CLI 技能**：[TradeSkill Gate 专区](https://tradeskill.si/exchanges/gate.html)（[`0xethanq/crypto-trading-skills`](https://github.com/0xethanq/crypto-trading-skills)），可在 Claude Code / Cursor / Codex 中直接看盘与查风险。
-- **部署与返佣指南**：[7×24 Gate AI 量化终端指南](https://tradeskill.si/guides/astraquant-247-gate-ai-trading-bot.html) · [费率返佣计算器](https://tradeskill.si/rebates.html?venue=gate)
 
 ## 风险声明
 

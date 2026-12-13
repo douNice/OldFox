@@ -1,0 +1,140 @@
+<script setup lang="ts">
+/** 首次部署引导条：当 data_health 为 NOT_READY / OFFLINE 时显示接入指引，就绪后自动隐藏 */
+import { computed, onMounted, ref } from 'vue';
+import { KeyRound, Github, ExternalLink, RefreshCw, Sparkles } from 'lucide-vue-next';
+import { useDashboardStore } from '../../stores/dashboard';
+import { useI18n } from '../../composables/useI18n';
+import { useReferralChannels } from '../../composables/useReferralChannels';
+import { editionState } from '../../config/edition';
+import { OFFICIAL_REPO } from '../../config/version';
+import CopyButton from '../base/CopyButton.vue';
+import QuickSetupModal from './QuickSetupModal.vue';
+
+const store = useDashboardStore();
+const { t, tm } = useI18n();
+const { channels, load: loadChannels } = useReferralChannels();
+const showWizard = ref(false);
+
+onMounted(loadChannels);
+
+const status = computed(() =>
+  String((store.data as any)?.data_health?.status || '').toUpperCase());
+
+/** 只在"读不到账户数据"时出现；陈旧（STALE）说明早就配好了，不该再教一遍。 */
+const visible = computed(() => status.value === 'NOT_READY' || status.value === 'OFFLINE');
+const isOkxEdition = computed(() => editionState.venue === 'okx');
+const repoHref = computed(() => editionState.repo_url || OFFICIAL_REPO);
+const titleText = computed(() =>
+  isOkxEdition.value
+    ? t('dash.firstRun.title')
+    : t('dash.firstRun.titleVenue', undefined, { venue: editionState.display_name }),
+);
+const disclosureText = computed(() =>
+  isOkxEdition.value
+    ? t('dash.firstRun.disclosure')
+    : t('dash.firstRun.disclosureVenue', undefined, { venue: editionState.display_name }),
+);
+
+const steps = computed(() => {
+  if (isOkxEdition.value) return tm('dash.firstRun.steps');
+  const raw = tm('dash.firstRun.stepsNoPassphrase');
+  const list = Array.isArray(raw) ? raw : [];
+  return list.map((s) => String(s).replace(/\{venue\}/g, editionState.display_name));
+});
+</script>
+
+<template>
+  <section
+    v-if="visible"
+    class="card-flat mb-3 border p-3.5"
+    style="border-color: var(--warn-line); background-color: var(--warn-bg)"
+    aria-labelledby="first-run-title"
+  >
+    <header class="mb-2 flex flex-wrap items-center gap-2">
+      <KeyRound class="h-4 w-4 shrink-0" style="color: var(--warn)" aria-hidden="true" />
+      <h2 id="first-run-title" class="section-title !mb-0 !text-sm" style="color: var(--ink-strong)">
+        {{ titleText }}
+      </h2>
+      <span class="dsh-pill text-3xs" style="color: var(--warn); border-color: var(--warn-line)">
+        {{ t('dash.firstRun.badge') }}
+      </span>
+    </header>
+
+    <p class="mb-3 text-xs leading-body" style="color: var(--ink-2)">{{ t('dash.firstRun.lead') }}</p>
+
+    <ol class="mb-3 space-y-1.5">
+      <li
+        v-for="(step, i) in steps"
+        :key="i"
+        class="flex gap-2 text-xs leading-body"
+        style="color: var(--ink-2)"
+      >
+        <span class="num shrink-0 font-semibold" style="color: var(--warn)">{{ Number(i) + 1 }}.</span>
+        <span>{{ step }}</span>
+      </li>
+    </ol>
+
+    <!-- 第 1 步就要用到的开户入口：注册通道（后端出值，见 useReferralChannels） -->
+    <div v-if="channels.length && !editionState.strict_promo_mode" class="mb-3">
+      <p class="t-label mb-1.5">{{ t('dash.firstRun.channelsTitle') }}</p>
+      <div class="flex flex-wrap gap-2">
+        <div
+          v-for="ch in channels"
+          :key="ch.key"
+          class="inline-flex items-center gap-2 rounded-xs bg-[var(--surface-2)] px-2.5 py-1"
+        >
+          <span class="text-xs font-semibold" style="color: var(--ink-1)">{{ ch.name }}</span>
+          <span v-if="ch.code" class="num text-3xs" style="color: var(--ink-3)">{{ ch.code }}</span>
+          <a
+            :href="ch.invite_url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-quiet btn-sm"
+            :title="t('dash.firstRun.openChannel')"
+            :aria-label="`${ch.name} · ${t('dash.firstRun.openChannel')}`"
+          >
+            <ExternalLink class="h-3.5 w-3.5" aria-hidden="true" />
+            <span class="sr-only">{{ t('common.opensInNewTab') }}</span>
+          </a>
+          <CopyButton :text="ch.invite_url" />
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="btn btn-primary btn-sm" @click="showWizard = true">
+        <Sparkles class="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+        <span>{{ t('dash.firstRun.wizardBtn') }}</span>
+      </button>
+      <a href="/admin/security" class="btn btn-quiet btn-sm">
+        <KeyRound class="h-3.5 w-3.5" aria-hidden="true" />
+        {{ t('dash.firstRun.ctaAccount') }}
+      </a>
+      <a
+        :href="repoHref"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="btn btn-quiet btn-sm"
+      >
+        <Github class="h-3.5 w-3.5" aria-hidden="true" />
+        {{ t('dash.firstRun.ctaRepo') }}
+        <span class="sr-only">{{ t('common.opensInNewTab') }}</span>
+      </a>
+      <button type="button" class="btn btn-quiet btn-sm" @click="store.fetchDashboard?.()">
+        <RefreshCw class="h-3.5 w-3.5" aria-hidden="true" />
+        {{ t('dash.firstRun.ctaRefresh') }}
+      </button>
+    </div>
+
+    <p class="mt-2 text-3xs leading-body" style="color: var(--ink-3)">
+      {{ disclosureText }}
+    </p>
+
+    <!-- 开箱极速接入向导弹窗 -->
+    <QuickSetupModal
+      :open="showWizard"
+      @close="showWizard = false"
+      @saved="store.fetchDashboard?.()"
+    />
+  </section>
+</template>

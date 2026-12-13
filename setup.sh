@@ -2,7 +2,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-APP_DIR="$ROOT/backend"
+APP_DIR="$ROOT/src/api"
 PYTHON_BIN="$APP_DIR/.venv/bin/python"
 
 if [ ! -f "$PYTHON_BIN" ]; then

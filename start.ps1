@@ -4,7 +4,7 @@
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ScriptDir
-$AppDir = Join-Path $ScriptDir "backend"
+$AppDir = Join-Path $ScriptDir "src\api"
 
 Write-Host "🚀 [AstraQuant] Initializing system environment..." -ForegroundColor Cyan
 
@@ -15,7 +15,7 @@ $env:PYTHONPATH = "$AppDir;$AppDir\scripts;$env:PYTHONPATH"
 # 2. Virtual environment check
 $PythonExe = Join-Path $AppDir ".venv\Scripts\python.exe"
 if (-not (Test-Path $PythonExe)) {
-    Write-Host "❌ Error: Virtual environment backend/.venv not found. Run backend/deploy/install or python -m venv backend/.venv" -ForegroundColor Red
+    Write-Host "❌ Error: Virtual environment src/api/.venv not found. Run src/api/deploy/install or python -m venv src/api/.venv" -ForegroundColor Red
     exit 1
 }
 
@@ -32,7 +32,7 @@ $EnvFile = Join-Path $AppDir ".env"
 $EnvExample = Join-Path $AppDir "env.example"
 if (-not (Test-Path $EnvFile)) {
     if (Test-Path $EnvExample) {
-        Write-Host "📝 Creating backend/.env from backend/env.example..." -ForegroundColor Yellow
+        Write-Host "📝 Creating src/api/.env from src/api/env.example..." -ForegroundColor Yellow
         Copy-Item $EnvExample $EnvFile
     }
 }

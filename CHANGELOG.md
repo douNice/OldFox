@@ -20,7 +20,7 @@
 
 ### 升级说明
 
-- 仓库历史为全新起点，配置与数据目录不变（`backend/data/*.json` 不入库）。
+- 仓库历史为全新起点，配置与数据目录不变（`src/api/data/*.json` 不入库）。
 - 请勿沿用旧版 `dist`：前端构建需要 Node.js ≥ 20（Vite/Rolldown 依赖 `node:util.styleText`）。
 - Gate 仅需 `API Key + Secret Key`，不需要 Passphrase。
 

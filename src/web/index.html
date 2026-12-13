@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" class="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>老狐狸 OldFox | Gate 永续合约 AI 量化交易终端</title>
+    <meta name="description" content="老狐狸 OldFox 是自托管的 Gate 永续合约 AI 量化交易终端。查看行情、持仓和模型决策，在后台管理模拟盘与实盘共用的风控参数。" />
+    <meta name="keywords" content="老狐狸 OldFox, 量化交易, 加密货币量化, Gate, Gate V4, AI 决策主脑, Agent 指挥台, 策略配置, LLM 交易 Agent, 开源量化, 永续合约, 智能风控, Bitcoin, Ethereum" />
+    <meta name="author" content="老狐狸 OldFox Team" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <link rel="canonical" href="https://okx.astraquant.top/" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <link rel="alternate" type="text/plain" title="LLMs.txt" href="/llms.txt" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://okx.astraquant.top/" />
+    <meta property="og:site_name" content="老狐狸 OldFox" />
+    <meta property="og:title" content="老狐狸 OldFox | Gate 永续合约 AI 量化交易终端" />
+    <meta property="og:description" content="老狐狸 OldFox 是自托管的 Gate 永续合约 AI 量化交易终端。查看行情、持仓和模型决策，在后台管理模拟盘与实盘共用的风控参数。" />
+    <meta property="og:image" content="https://okx.astraquant.top/images/dashboard_preview.png" />
+    <meta property="og:image:width" content="1440" />
+    <meta property="og:image:height" content="900" />
+    <meta property="og:locale" content="zh_CN" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://okx.astraquant.top/" />
+    <meta name="twitter:title" content="老狐狸 OldFox | Gate 永续合约 AI 量化交易终端" />
+    <meta name="twitter:description" content="老狐狸 OldFox 是自托管的 Gate 永续合约 AI 量化交易终端。查看行情、持仓和模型决策，在后台管理模拟盘与实盘共用的风控参数。" />
+    <meta name="twitter:image" content="https://okx.astraquant.top/images/dashboard_preview.png" />
+
+    <!-- Favicon & Mobile Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#ffffff" />
+
+    <!-- Structured Data (JSON-LD) for Search Engines -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://okx.astraquant.top/#software",
+          "name": "老狐狸 OldFox",
+          "applicationCategory": "FinanceApplication",
+          "operatingSystem": "Linux, Cloud, Web",
+          "url": "https://okx.astraquant.top/",
+          "description": "老狐狸 OldFox 是自托管的 Gate 永续合约 AI 量化交易终端。查看行情、持仓和模型决策，在后台管理模拟盘与实盘共用的风控参数。",
+          "screenshot": "https://okx.astraquant.top/images/dashboard_preview.png",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "softwareVersion": "1.0.0",
+          "license": "https://github.com/laomobiji/OldFox/blob/main/LICENSE",
+          "codeRepository": "https://github.com/laomobiji/OldFox",
+          "sameAs": [
+            "https://github.com/laomobiji/OldFox"
+          ]
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://okx.astraquant.top/#website",
+          "url": "https://okx.astraquant.top/",
+          "name": "老狐狸 OldFox",
+          "description": "Gate 永续合约交易看板、AI 决策与老狐狸 OldFox 部署文档",
+          "inLanguage": "zh-CN"
+        }
+      ]
+    }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <noscript>
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+    </noscript>
+    <style>
+      :root, html[data-theme="dark"] { --surface-0: #0a0a0b; --ink-1: #d4d4d8; color-scheme: dark; }
+      html[data-theme="light"] { --surface-0: #ffffff; --ink-1: #09090b; color-scheme: light; }
+      html, body { margin: 0; background-color: var(--surface-0); color: var(--ink-1); }
+    </style>
+    <script>
+      (function () {
+        try {
+          var d = document.documentElement;
+          var t = localStorage.getItem('astra_theme_v3') === 'dark' ? 'dark' : 'light';
+          d.setAttribute('data-theme', t);
+          d.classList.toggle('light', t === 'light');
+          d.classList.toggle('dark', t !== 'light');
+          d.style.colorScheme = t;
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', t === 'light' ? '#ffffff' : '#0a0a0b');
+          if (localStorage.getItem('astra_cvd') === '1') d.setAttribute('data-cvd', 'true');
+        } catch (e) {}
+        document.addEventListener('error', function (ev) {
+          var el = ev.target;
+          if (!el || el.tagName !== 'LINK' || el.rel !== 'stylesheet') return;
+          var raw = el.getAttribute('data-base-href') || el.getAttribute('href') || '';
+          if (!raw || raw.indexOf('/assets/') === -1) return;
+          var n = parseInt(el.getAttribute('data-retry') || '0', 10);
+          if (n >= 3) return;
+          el.setAttribute('data-base-href', raw);
+          el.setAttribute('data-retry', String(n + 1));
+          setTimeout(function () {
+            var next = document.createElement('link');
+            next.rel = 'stylesheet';
+            if (el.crossOrigin) next.crossOrigin = el.crossOrigin;
+            next.setAttribute('data-base-href', raw);
+            next.setAttribute('data-retry', String(n + 1));
+            next.href = raw + (raw.indexOf('?') === -1 ? '?_r=' : '&_r=') + (n + 1);
+            el.parentNode && el.parentNode.insertBefore(next, el.nextSibling);
+          }, [250, 700, 1500][n]);
+        }, true);
+      })();
+    </script>
+  </head>
+  <body style="background-color: var(--surface-0); color: var(--ink-1)">
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

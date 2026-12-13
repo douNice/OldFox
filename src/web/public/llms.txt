@@ -1,0 +1,25 @@
+# 老狐狸 OldFox v1.0
+
+> Self-hosted AI quantitative trading terminal for Gate.io USDT perpetual futures, in demo or live mode.
+
+老狐狸 OldFox combines a Vue 3 trading terminal, a FastAPI backend, a Gate V4 execution runtime, and a multi-agent Investment Council. Demo and live modes share the same saved risk settings; administrators can edit them in Strategy Config and preview changes proposed by the AI Assistant.
+
+## Public Pages
+
+- [Gate Trading Dashboard](https://gate.astraquant.top/): USDT perpetual futures charts, positions, cloud TP/SL protection coverage, and account metrics for the connected environment.
+- [AI Decisions & Factor Matrix (/factors)](https://gate.astraquant.top/factors): Multi-agent Investment Council verdicts, decision-detail trajectories, and quantitative factor radar.
+- [Market Intelligence Feed (/news)](https://gate.astraquant.top/news): Real-time crypto market newsflow, macro catalysts, and AI sentiment impact scores.
+- [Quantitative Strategy Lab (/lab)](https://gate.astraquant.top/lab): Automated strategy review, multi-horizon replay, slippage/fee attribution, and evolution proposals.
+- [Trading Ledger (/history)](https://gate.astraquant.top/history): Closed trade ledger, PnL attribution, funding/commission breakdown, exit attribution, and daily equity curve.
+- [Setup and User Documentation](https://gate.astraquant.top/docs): Deployment, Gate sandbox and live setup, strategy configuration, and AI Assistant permissions.
+
+## Machine-Readable Endpoints
+
+- Sitemap (with image metadata): https://gate.astraquant.top/sitemap.xml
+- Robots Policy: https://gate.astraquant.top/robots.txt
+- Health Check API: https://gate.astraquant.top/api/v1/health
+
+## Related Resources
+
+- Source Repository: https://github.com/laomobiji/OldFox
+- OldFox 3-Venue Terminal Hub: https://astraquant.top/

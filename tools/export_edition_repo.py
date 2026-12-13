@@ -104,20 +104,20 @@ def _clean_output_preserving_git(out_dir: Path) -> None:
 
 
 def _should_skip_rel(rel_parts: tuple[str, ...]) -> bool:
-    if rel_parts == ("frontend", "public", "images"):
+    if rel_parts == ("src", "web", "public", "images"):
         return True
     if any(part in EXCLUDE_DIRS for part in rel_parts):
         return True
     if rel_parts[-1] in EXCLUDE_FILES or rel_parts[-1].endswith((".pyc", ".pyo", ".log", ".pid", ".tmp")):
         return True
-    if len(rel_parts) >= 2 and rel_parts[0] == "frontend" and rel_parts[1] == "dist":
+    if len(rel_parts) >= 3 and rel_parts[:3] == ("src", "web", "dist"):
         return True
-    if len(rel_parts) >= 2 and rel_parts[0] == "backend":
-        if rel_parts[1] in ("logs", "backups", ".env", ".venv", "dist"):
+    if len(rel_parts) >= 3 and rel_parts[:2] == ("src", "api"):
+        if rel_parts[2] in ("logs", "backups", ".env", ".venv", "dist"):
             return True
-        if rel_parts[1] == "data":
-            if len(rel_parts) == 3:
-                return rel_parts[2] not in (".gitkeep", "prompt_library.json")
+        if rel_parts[2] == "data":
+            if len(rel_parts) == 4:
+                return rel_parts[3] not in (".gitkeep", "prompt_library.json")
             return True
     return False
 
@@ -128,16 +128,16 @@ def _copy_clean_tree(src_root: Path, dst_root: Path) -> None:
         rel_dir = cur_path.relative_to(src_root)
         rel_parts = rel_dir.parts
 
-        # Skip symlinked frontend/public/images during walk; we materialize docs/images below
+        # Skip symlinked src/web/public/images during walk; we materialize docs/images below
         kept_dirs = []
         for d in dirs:
             if d in EXCLUDE_DIRS:
                 continue
             cand_rel = (*rel_parts, d)
-            if cand_rel == ("frontend", "public", "images"):
+            if cand_rel == ("src", "web", "public", "images"):
                 continue
             if _should_skip_rel((*cand_rel, "_dir_probe")):
-                if cand_rel == ("backend", "data"):
+                if cand_rel == ("src", "api", "data"):
                     kept_dirs.append(d)
                 continue
             kept_dirs.append(d)
@@ -150,9 +150,9 @@ def _copy_clean_tree(src_root: Path, dst_root: Path) -> None:
             target = dst_root / rel_file
             _copy_file_normalized(cur_path / fname, target)
 
-    # Materialize frontend/public/images/ from backend/docs/images/ for cross-platform builds
-    docs_imgs = src_root / "backend" / "docs" / "images"
-    pub_imgs = dst_root / "frontend" / "public" / "images"
+    # Materialize src/web/public/images/ from src/api/docs/images/ for cross-platform builds
+    docs_imgs = src_root / "src" / "api" / "docs" / "images"
+    pub_imgs = dst_root / "src" / "web" / "public" / "images"
     if docs_imgs.is_dir():
         if pub_imgs.is_symlink() or pub_imgs.is_file():
             pub_imgs.unlink()
@@ -185,7 +185,7 @@ def _render_gate_readme(owner: str, repo_name: str, site_url: str, *, lang: str)
 
 **Self-Hosted 24/7 Gate.io V4 USDT-M Perpetual AI Quant Workstation**
 
-[English](README.en.md) · [简体中文](README.md) · [Live Demo]({site_url}/) · [20% Fee Rebate](https://www.gate.com/share/LAOMOBIJ) · [TradeSkill CLI](https://tradeskill.si/en/exchanges/gate.html)
+[English](README.en.md) · [简体中文](README.md) · [Live Demo]({site_url}/) · [20% Fee Rebate](https://www.gate.com/share/LAOMOBIJ)
 
 </div>
 
@@ -204,8 +204,8 @@ def _render_gate_readme(owner: str, repo_name: str, site_url: str, *, lang: str)
 ```bash
 git clone {repo_url}.git
 cd {repo_name}
-cp backend/env.example backend/.env
-# Configure Gate API Key/Secret (2-key auth, no passphrase needed) + LLM key in backend/.env
+cp src/api/env.example src/api/.env
+# Configure Gate API Key/Secret (2-key auth, no passphrase needed) + LLM key in src/api/.env
 docker compose up -d --build
 ```
 
@@ -213,11 +213,6 @@ docker compose up -d --build
 
 - **New Account 20% Fee Rebate**: Register via [gate.com/share/LAOMOBIJ](https://www.gate.com/share/LAOMOBIJ) (`LAOMOBIJ`)
 - **Opt-In Channel Attribution**: Orders attach `X-Gate-Channel-Id` **only** when explicitly enabled by the operator and `ASTRA_GATE_CHANNEL_ID` is configured.
-
-## Sister Project: TradeSkill CLI & Illustrated Setup Guide
-
-- **Gate CLI & Research Skills**: [TradeSkill Gate Hub](https://tradeskill.si/en/exchanges/gate.html) ([`0xethanq/crypto-trading-skills`](https://github.com/0xethanq/crypto-trading-skills)) — Official keyless market intelligence & risk audit skills for Claude Code, Cursor, and Codex.
-- **Step-by-Step Setup & Rebate Walkthrough**: [24/7 Gate AI Trading Bot Guide](https://tradeskill.si/en/guides/astraquant-247-gate-ai-trading-bot.html) · [Rebate Calculator](https://tradeskill.si/en/rebates.html?venue=gate)
 """
     return f"""<div align="center">
 
@@ -225,7 +220,7 @@ docker compose up -d --build
 
 **自托管 7×24 Gate.io V4 USDT 永续合约 AI 量化决策与控制终端**
 
-**简体中文** · [English](README.en.md) · [在线演示]({site_url}/) · [Gate 官方 20% 返佣通道](https://www.gatewebsite.com/share/LAOMOBIJ) · [TradeSkill 技能库](https://tradeskill.si/exchanges/gate.html)
+**简体中文** · [English](README.en.md) · [在线演示]({site_url}/) · [Gate 官方 20% 返佣通道](https://www.gatewebsite.com/share/LAOMOBIJ)
 
 </div>
 
@@ -244,8 +239,8 @@ docker compose up -d --build
 ```bash
 git clone {repo_url}.git
 cd {repo_name}
-cp backend/env.example backend/.env
-# 编辑 backend/.env 填入 Gate 沙盒/实盘 API Key & Secret 与大模型配置
+cp src/api/env.example src/api/.env
+# 编辑 src/api/.env 填入 Gate 沙盒/实盘 API Key & Secret 与大模型配置
 docker compose up -d --build
 ```
 
@@ -253,11 +248,6 @@ docker compose up -d --build
 
 - **Gate 新户 20% 手续费返佣**：[gatewebsite.com/share/LAOMOBIJ](https://www.gatewebsite.com/share/LAOMOBIJ) · [国际站备用](https://www.gate.com/share/LAOMOBIJ)（邀请码 `LAOMOBIJ`）
 - **自愿渠道归因**：仅当管理员显式开启渠道归因且配置 `ASTRA_GATE_CHANNEL_ID` 时，写单请求头才附带 `X-Gate-Channel-Id`。
-
-## 姊妹开源技能库：TradeSkill（AI IDE 技能 & 图解教程）
-
-- **Gate 免密投研与 CLI 技能**：[TradeSkill Gate 专区](https://tradeskill.si/exchanges/gate.html)（[`0xethanq/crypto-trading-skills`](https://github.com/0xethanq/crypto-trading-skills)），支持直接在 Claude Code / Cursor / Codex 对话看盘与查风险。
-- **专版部署与 20% 返佣指南**：[7×24 Gate AI 量化终端指南](https://tradeskill.si/guides/astraquant-247-gate-ai-trading-bot.html) · [费率返佣计算器](https://tradeskill.si/rebates.html?venue=gate)
 """
 
 
@@ -351,7 +341,7 @@ def _render_binance_readme(owner: str, repo_name: str, site_url: str, *, lang: s
 
 **Self-Hosted 24/7 Binance USDⓈ-M Perpetual AI Quant Workstation**
 
-[English](README.en.md) · [简体中文](README.md) · [Live Demo]({site_url}/) · [Fee Rebate](https://accounts.binance.com/register?ref=1142479220) · [TradeSkill CLI](https://tradeskill.si/en/exchanges/binance.html)
+[English](README.en.md) · [简体中文](README.md) · [Live Demo]({site_url}/) · [Fee Rebate](https://accounts.binance.com/register?ref=1142479220)
 
 </div>
 
@@ -370,8 +360,8 @@ def _render_binance_readme(owner: str, repo_name: str, site_url: str, *, lang: s
 ```bash
 git clone {repo_url}.git
 cd {repo_name}
-cp backend/env.example backend/.env
-# Configure Binance Futures API Key/Secret (2-key auth, no passphrase needed) + LLM key in backend/.env
+cp src/api/env.example src/api/.env
+# Configure Binance Futures API Key/Secret (2-key auth, no passphrase needed) + LLM key in src/api/.env
 docker compose up -d --build
 ```
 
@@ -379,11 +369,6 @@ docker compose up -d --build
 
 - **Official Binance Fee Rebate**: Register via [accounts.binance.com/register?ref=1142479220](https://accounts.binance.com/register?ref=1142479220) (Referral ID `1142479220`)
 - **Opt-In Broker Prefix**: Client order IDs carry `x-{{code}}-...` (`<= 36` chars) **only** when explicitly enabled by the operator and `ASTRA_BINANCE_BROKER_ID` is configured.
-
-## Sister Project: TradeSkill CLI & Illustrated Setup Guide
-
-- **Binance CLI & Research Skills**: [TradeSkill Binance Hub](https://tradeskill.si/en/exchanges/binance.html) ([`0xethanq/crypto-trading-skills`](https://github.com/0xethanq/crypto-trading-skills)) — Official keyless market signals, rankings & token audit skills for Claude Code, Cursor, and Codex.
-- **Step-by-Step Setup & Rebate Walkthrough**: [24/7 Binance USDⓈ-M Bot Guide](https://tradeskill.si/en/guides/astraquant-247-binance-ai-trading-bot.html) · [Rebate Calculator](https://tradeskill.si/en/rebates.html?venue=binance)
 """
     return f"""<div align="center">
 
@@ -391,7 +376,7 @@ docker compose up -d --build
 
 **自托管 7×24 币安 USDⓈ-M 永续合约 AI 量化决策与控制终端**
 
-**简体中文** · [English](README.en.md) · [在线演示]({site_url}/) · [币安官方返佣注册](https://www.bsmkweb.net/register?ref=1142479220) · [TradeSkill 技能库](https://tradeskill.si/exchanges/binance.html)
+**简体中文** · [English](README.en.md) · [在线演示]({site_url}/) · [币安官方返佣注册](https://www.bsmkweb.net/register?ref=1142479220)
 
 </div>
 
@@ -410,8 +395,8 @@ docker compose up -d --build
 ```bash
 git clone {repo_url}.git
 cd {repo_name}
-cp backend/env.example backend/.env
-# 编辑 backend/.env 填入币安模拟盘/实盘 API Key & Secret 与大模型配置
+cp src/api/env.example src/api/.env
+# 编辑 src/api/.env 填入币安模拟盘/实盘 API Key & Secret 与大模型配置
 docker compose up -d --build
 ```
 
@@ -419,11 +404,6 @@ docker compose up -d --build
 
 - **币安新户手续费返佣**：[www.bsmkweb.net/register?ref=1142479220](https://www.bsmkweb.net/register?ref=1142479220) · [国际站备用](https://accounts.binance.com/register?ref=1142479220)（推荐码 `1142479220`）
 - **自愿经纪商编码**：仅当管理员显式开启渠道归因且配置 `ASTRA_BINANCE_BROKER_ID` 时，下单 `clientOrderId` 才生成 `x-{{code}}-...` 归因前缀。
-
-## 姊妹开源技能库：TradeSkill（AI IDE 技能 & 图解教程）
-
-- **币安免密投研与 CLI 技能**：[TradeSkill Binance 专区](https://tradeskill.si/exchanges/binance.html)（[`0xethanq/crypto-trading-skills`](https://github.com/0xethanq/crypto-trading-skills)），支持在 Claude Code / Cursor / Codex 一键调用行情信号与代币安全审计。
-- **专版部署与 20% 返佣指南**：[Binance 专版 7×24 量化指南](https://tradeskill.si/guides/astraquant-247-binance-ai-trading-bot.html) · [费率返佣计算器](https://tradeskill.si/rebates.html?venue=binance)
 """
 
 
@@ -657,7 +637,6 @@ class StandaloneEditionIsolationTests(unittest.TestCase):
             self.assertEqual(payload["site_url"], {site_url!r})
             self.assertEqual(payload["repo_url"], {repo_url!r})
             self.assertEqual(payload["sibling_editions"], [])
-            self.assertEqual(payload["rebates_url"], f"https://tradeskill.si/rebates.html?venue={edition}")
 
             with mock.patch.dict(os.environ, {{"ASTRA_SHOWCASE_SIBLINGS": "1"}}):
                 showcase_payload = sys_router.system_edition()
@@ -845,7 +824,7 @@ if __name__ == "__main__":
 
 
 def _prune_and_adapt_tests_and_ci(dst: Path, edition: str, site_url: str, repo_url: str) -> None:
-    tests_dir = dst / "backend" / "tests"
+    tests_dir = dst / "src" / "api" / "tests"
     if not tests_dir.is_dir():
         return
 
@@ -896,11 +875,11 @@ def _apply_common_frontend_and_docker(
     invite_key: str,
 ) -> None:
     _prune_and_adapt_tests_and_ci(dst, edition, site_url, repo_url)
-    fe_cfg = dst / "frontend" / "src" / "config"
+    fe_cfg = dst / "src" / "web" / "src" / "config"
     _replace_text(
         fe_cfg / "version.ts",
         lambda s: (
-            s.replace("https://github.com/laomobiji/AstraQuant-gate", repo_url)
+            s.replace("https://github.com/laomobiji/OldFox", repo_url)
              .replace("OFFICIAL_SITE = 'https://okx.astraquant.top'", f"OFFICIAL_SITE = '{site_url}'")
         ),
     )
@@ -913,7 +892,7 @@ def _apply_common_frontend_and_docker(
         ),
     )
     _replace_text(
-        dst / "frontend" / "src" / "composables" / "useReferralChannels.ts",
+        dst / "src" / "web" / "src" / "composables" / "useReferralChannels.ts",
         lambda s: s.replace("okx_invite_url", invite_key),
     )
     _replace_text(
@@ -938,7 +917,7 @@ def _apply_common_frontend_and_docker(
 
 def _transform_gate_edition(dst: Path, owner: str, repo_name: str, site_url: str) -> None:
     repo_url = f"https://github.com/{owner}/{repo_name}"
-    backend = dst / "backend"
+    backend = dst / "src" / "api"
     ab = backend / "astra_backend"
     scripts = backend / "scripts"
 
@@ -1015,7 +994,7 @@ def _transform_gate_edition(dst: Path, owner: str, repo_name: str, site_url: str
         ab / "version.py",
         lambda s: (
             s.replace('APP_SITE = "https://okx.astraquant.top"', f'APP_SITE = "{site_url}"')
-             .replace('APP_REPO = "https://github.com/laomobiji/AstraQuant-gate"', f'APP_REPO = "{repo_url}"')
+             .replace('APP_REPO = "https://github.com/laomobiji/OldFox"', f'APP_REPO = "{repo_url}"')
         ),
     )
 
@@ -1025,7 +1004,7 @@ def _transform_gate_edition(dst: Path, owner: str, repo_name: str, site_url: str
             s.replace('DEFAULT_EDITION = "okx"', 'DEFAULT_EDITION = "gate"')
              .replace('ALLOWED_EDITIONS = ("okx", "gate", "binance")', 'ALLOWED_EDITIONS = ("gate",)')
              .replace('default_site_url="https://gate.astraquant.top"', f'default_site_url="{site_url}"')
-             .replace('default_repo_url="https://github.com/laomobiji/AstraQuant-gate"', f'default_repo_url="{repo_url}"')
+             .replace('default_repo_url="https://github.com/laomobiji/OldFox"', f'default_repo_url="{repo_url}"')
              .replace("https://www.okx.com", "")
         ),
     )
@@ -1267,7 +1246,7 @@ def save(env: Any, enabled: bool, venue: str | None = None) -> dict[str, Any]:
         repo_url=repo_url,
         site_url=site_url,
         default_site="https://gate.astraquant.top",
-        default_repo="https://github.com/laomobiji/AstraQuant-gate",
+        default_repo="https://github.com/laomobiji/OldFox",
         invite_key="gate_invite_url",
     )
 
@@ -1278,7 +1257,7 @@ def save(env: Any, enabled: bool, venue: str | None = None) -> dict[str, Any]:
 
 def _transform_binance_edition(dst: Path, owner: str, repo_name: str, site_url: str) -> None:
     repo_url = f"https://github.com/{owner}/{repo_name}"
-    backend = dst / "backend"
+    backend = dst / "src" / "api"
     ab = backend / "astra_backend"
     scripts = backend / "scripts"
 
@@ -1352,7 +1331,7 @@ def _transform_binance_edition(dst: Path, owner: str, repo_name: str, site_url: 
         ab / "version.py",
         lambda s: (
             s.replace('APP_SITE = "https://okx.astraquant.top"', f'APP_SITE = "{site_url}"')
-             .replace('APP_REPO = "https://github.com/laomobiji/AstraQuant-gate"', f'APP_REPO = "{repo_url}"')
+             .replace('APP_REPO = "https://github.com/laomobiji/OldFox"', f'APP_REPO = "{repo_url}"')
         ),
     )
 
@@ -1362,7 +1341,7 @@ def _transform_binance_edition(dst: Path, owner: str, repo_name: str, site_url: 
             s.replace('DEFAULT_EDITION = "okx"', 'DEFAULT_EDITION = "binance"')
              .replace('ALLOWED_EDITIONS = ("okx", "gate", "binance")', 'ALLOWED_EDITIONS = ("binance",)')
              .replace('default_site_url="https://bn.astraquant.top"', f'default_site_url="{site_url}"')
-             .replace('default_repo_url="https://github.com/laomobiji/AstraQuant-gate"', f'default_repo_url="{repo_url}"')
+             .replace('default_repo_url="https://github.com/laomobiji/OldFox"', f'default_repo_url="{repo_url}"')
              .replace("https://www.okx.com", "")
         ),
     )
@@ -1614,7 +1593,7 @@ def save(env: Any, enabled: bool, venue: str | None = None) -> dict[str, Any]:
         repo_url=repo_url,
         site_url=site_url,
         default_site="https://bn.astraquant.top",
-        default_repo="https://github.com/laomobiji/AstraQuant-gate",
+        default_repo="https://github.com/laomobiji/OldFox",
         invite_key="binance_invite_url",
     )
 
@@ -1630,10 +1609,10 @@ def _verify_export(dst: Path, edition: str, repo_url: str) -> None:
         p = dst / name
         if p.is_file():
             scan_targets.append(p)
-    env_ex = dst / "backend" / "env.example"
+    env_ex = dst / "src" / "api" / "env.example"
     if env_ex.is_file():
         scan_targets.append(env_ex)
-    for sub in (dst / "backend" / "astra_backend", dst / "frontend" / "src"):
+    for sub in (dst / "src" / "api" / "astra_backend", dst / "src" / "web" / "src"):
         if sub.is_dir():
             scan_targets.extend(sorted(p for p in sub.rglob("*") if p.is_file() and "__pycache__" not in p.parts))
 
@@ -1649,14 +1628,14 @@ def _verify_export(dst: Path, edition: str, repo_url: str) -> None:
     # Compile every backend python file
     py_files: list[Path] = []
     for sub in ("astra_backend", "astra_gateway", "scripts"):
-        d = dst / "backend" / sub
+        d = dst / "src" / "api" / sub
         if d.is_dir():
             py_files.extend(sorted(p for p in d.rglob("*.py") if "__pycache__" not in p.parts))
     for pyf in py_files:
         py_compile.compile(str(pyf), doraise=True)
 
     # Empty-env runtime assertion (config, registry, FastAPI app, and core scripts)
-    clean_env = {"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(dst / "backend")}
+    clean_env = {"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(dst / "src" / "api")}
     probe_code = (
         "import astra_backend.app; "
         "import scripts.ai_factor_trader, scripts.ai_brain_trader, scripts.sync_web_data, scripts.sync_full_ledger, scripts.backup_runtime; "
@@ -1671,17 +1650,17 @@ def _verify_export(dst: Path, edition: str, repo_url: str) -> None:
     proc = subprocess.run(
         [sys.executable, "-c", probe_code],
         env=clean_env,
-        cwd=str(dst / "backend"),
+        cwd=str(dst / "src" / "api"),
         capture_output=True,
         text=True,
         check=True,
     )
     print(proc.stdout.strip())
 
-    assert (dst / "backend" / "data" / "prompt_library.json").is_file(), "Missing backend/data/prompt_library.json"
+    assert (dst / "src" / "api" / "data" / "prompt_library.json").is_file(), "Missing src/api/data/prompt_library.json"
     gi_text = (dst / ".gitignore").read_text(encoding="utf-8") if (dst / ".gitignore").is_file() else ""
-    assert "!backend/data/prompt_library.json" in gi_text, ".gitignore must unignore backend/data/prompt_library.json"
-    assert "!frontend/public/images/*.png" in gi_text, ".gitignore must unignore frontend/public/images/*.png"
+    assert "!src/api/data/prompt_library.json" in gi_text, ".gitignore must unignore src/api/data/prompt_library.json"
+    assert "!src/web/public/images/*.png" in gi_text, ".gitignore must unignore src/web/public/images/*.png"
 
     # Run standalone core/audit/adapter verification tests if pytest is available
     has_pytest = subprocess.run(
@@ -1701,13 +1680,13 @@ def _verify_export(dst: Path, edition: str, repo_url: str) -> None:
         ]
         t_proc = subprocess.run(
             test_cmd,
-            cwd=str(dst / "backend"),
+            cwd=str(dst / "src" / "api"),
             capture_output=True,
             text=True,
             check=False,
         )
-        # Clean any runtime test artifacts written under backend/data or caches during verification
-        for extra in (dst / "backend" / "data").iterdir():
+        # Clean any runtime test artifacts written under src/api/data or caches during verification
+        for extra in (dst / "src" / "api" / "data").iterdir():
             if extra.name not in (".gitkeep", "prompt_library.json"):
                 if extra.is_dir():
                     shutil.rmtree(extra)
@@ -1722,7 +1701,7 @@ def _verify_export(dst: Path, edition: str, repo_url: str) -> None:
     ruff_candidate = Path(sys.executable).with_name("ruff")
     ruff_bin = str(ruff_candidate) if ruff_candidate.is_file() else shutil.which("ruff")
     if ruff_bin:
-        r_proc = subprocess.run([ruff_bin, "check", "backend"], cwd=str(dst), capture_output=True, text=True, check=False)
+        r_proc = subprocess.run([ruff_bin, "check", "src/api"], cwd=str(dst), capture_output=True, text=True, check=False)
         if r_proc.returncode != 0:
             raise AssertionError(f"Exported {edition} ruff verification failed:\n{r_proc.stdout}\n{r_proc.stderr}")
         print(f"EXPORT_RUFF_OK {edition}")

@@ -4,7 +4,7 @@
 
 **Self-Hosted 24/7 Gate.io V4 USDT-M Perpetual AI Quant Workstation**
 
-[English](README.en.md) · [简体中文](README.md) · [Gate 20% Fee Rebate](https://www.gate.com/share/LAOMOBIJ) · [TradeSkill CLI](https://tradeskill.si/en/exchanges/gate.html)
+[English](README.en.md) · [简体中文](README.md) · [Gate 20% Fee Rebate](https://www.gate.com/share/LAOMOBIJ)
 
 </div>
 
@@ -32,15 +32,15 @@ Open `http://127.0.0.1:8080` and you get the live dashboard, AI decision timelin
 
 | Live dashboard | AI decision timeline |
 |---|---|
-| ![Dashboard](backend/docs/images/v920_dashboard.png) | ![Decisions](backend/docs/images/v920_decisions.png) |
+| ![Dashboard](src/api/docs/images/v920_dashboard.png) | ![Decisions](src/api/docs/images/v920_decisions.png) |
 
 | Decision detail drawer | Strategy review |
 |---|---|
-| ![Drawer](backend/docs/images/v920_cot_drawer.png) | ![Review](backend/docs/images/v920_review.png) |
+| ![Drawer](src/api/docs/images/v920_cot_drawer.png) | ![Review](src/api/docs/images/v920_review.png) |
 
 | Trade ledger | Admin console |
 |---|---|
-| ![Ledger](backend/docs/images/v920_ledger.png) | ![Admin](backend/docs/images/v920_admin_strategy.png) |
+| ![Ledger](src/api/docs/images/v920_ledger.png) | ![Admin](src/api/docs/images/v920_admin_strategy.png) |
 
 ## Quick Start
 
@@ -49,7 +49,7 @@ Open `http://127.0.0.1:8080` and you get the live dashboard, AI decision timelin
 ```bash
 git clone https://github.com/laomobiji/OldFox.git
 cd OldFox
-cp backend/env.example backend/.env
+cp src/api/env.example src/api/.env
 # Fill in Gate API Key / Secret Key and your LLM credentials
 docker compose up -d --build
 ```
@@ -59,8 +59,8 @@ docker compose up -d --build
 ```powershell
 git clone https://github.com/laomobiji/OldFox.git
 cd OldFox
-copy backend\env.example backend\.env
-# Edit backend\.env, then start
+copy src\api\env.example src\api\.env
+# Edit src\api\.env, then start
 .\start.ps1
 ```
 
@@ -68,7 +68,7 @@ copy backend\env.example backend\.env
 
 ## Minimal configuration
 
-The only mandatory entries in `backend/.env`:
+The only mandatory entries in `src/api/.env`:
 
 ```dotenv
 # Gate V4 — two-key auth, no passphrase
@@ -90,11 +90,6 @@ Every other risk parameter (per-trade risk ratio, same-direction cap, margin usa
 
 - **20% fee rebate for new accounts**: [gate.com/share/LAOMOBIJ](https://www.gate.com/share/LAOMOBIJ) (code `LAOMOBIJ`)
 - **Opt-in channel attribution**: orders attach `X-Gate-Channel-Id` **only** when explicitly enabled by the operator and `ASTRA_GATE_CHANNEL_ID` is configured. Off by default.
-
-## Sister project: TradeSkill
-
-- **Gate CLI & research skills**: [TradeSkill Gate Hub](https://tradeskill.si/en/exchanges/gate.html) ([`0xethanq/crypto-trading-skills`](https://github.com/0xethanq/crypto-trading-skills)) — keyless market intelligence and risk audits for Claude Code, Cursor and Codex.
-- **Setup & rebate walkthrough**: [24/7 Gate AI Trading Bot Guide](https://tradeskill.si/en/guides/astraquant-247-gate-ai-trading-bot.html) · [Rebate calculator](https://tradeskill.si/en/rebates.html?venue=gate)
 
 ## Risk notice
 

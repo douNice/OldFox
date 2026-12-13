@@ -1,0 +1,36 @@
+export const enNav = {
+  tabs: {
+    matrix: 'Dashboard',
+    radar: 'AI Decisions',
+    news: 'News',
+    evolution: 'Review',
+    ledger: 'Ledger',
+  },
+  actions: {
+    console: 'Admin',
+    docs: 'Docs',
+    about: 'About',
+    theme: 'Theme',
+    language: 'Language',
+    settings: 'Settings',
+    backToScreen: 'Dashboard',
+    logout: 'Sign out',
+    promptPeek: 'Live prompt',
+  },
+  groups: {
+    command: 'Strategy Control',
+    platform: 'System',
+  },
+  admin: {
+    agent: 'AI Assistant',
+    strategy: 'Strategy',
+    decisions: 'System Logs',
+    security: 'Account & Emergency',
+    account: 'Bot Account',
+    llm: 'LLM Providers',
+    notify: 'Notifications',
+    adminsys: 'Admin Accounts',
+    audit: 'Audit Log',
+    backup: 'System Admin',
+  },
+};

@@ -25,7 +25,7 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - PYTHONUNBUFFERED=1
-      - PYTHONPATH=/app/backend
+      - PYTHONPATH=/app/src/api
       - ASTRA_STANDALONE_GATEWAY=true
       - ASTRA_EDITION=${ASTRA_EDITION:-gate}
       - ASTRA_SITE_URL=${ASTRA_SITE_URL:-https://gate.astraquant.top}
@@ -33,11 +33,11 @@ services:
       - ASTRA_STRICT_PROMO_MODE=${ASTRA_STRICT_PROMO_MODE:-0}
     volumes:
       # 挂载私密配置（读写挂载：支持管理后台直接修改并持久化配置变更）
-      - ./backend/.env:/app/backend/.env
+      - ./src/api/.env:/app/src/api/.env
       # 挂载持久化运行态数据
-      - ./backend/data:/app/backend/data
-      - ./backend/logs:/app/backend/logs
-      - ./backend/backups:/app/backend/backups
+      - ./src/api/data:/app/src/api/data
+      - ./src/api/logs:/app/src/api/logs
+      - ./src/api/backups:/app/src/api/backups
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://127.0.0.1:8080/api/v1/health || exit 1"]
       interval: 30s
@@ -65,16 +65,16 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - PYTHONUNBUFFERED=1
-      - PYTHONPATH=/app/backend
+      - PYTHONPATH=/app/src/api
       - ASTRA_EDITION=${ASTRA_EDITION:-gate}
       - ASTRA_SITE_URL=${ASTRA_SITE_URL:-https://gate.astraquant.top}
       - ASTRA_REPO_URL=${ASTRA_REPO_URL:-}
       - ASTRA_STRICT_PROMO_MODE=${ASTRA_STRICT_PROMO_MODE:-0}
     volumes:
-      - ./backend/.env:/app/backend/.env
-      - ./backend/data:/app/backend/data
-      - ./backend/logs:/app/backend/logs
-      - ./backend/backups:/app/backend/backups
+      - ./src/api/.env:/app/src/api/.env
+      - ./src/api/data:/app/src/api/data
+      - ./src/api/logs:/app/src/api/logs
+      - ./src/api/backups:/app/src/api/backups
     # 网关存活健康探测：基于 /proc 检查 worker 进程（不依赖周期产出更新时间以免停交易时误杀；仅影响健康状态上报）
     healthcheck:
       # ⚠️ 判据里的 `astra_gateway[.]worker` 是**故意**这么写的：CMD-SHELL 会以
