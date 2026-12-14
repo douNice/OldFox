@@ -629,6 +629,14 @@ def compose_evolution_prompts(closed_trades: List[Dict[str, Any]], existing_memo
     except Exception:
         exit_quality_brief = ""
 
+    # Python 3.11 的 f-string 表达式内不允许出现反斜杠（3.12 才放开），
+    # 原先写成条件表达式 {"\n...\n"} 会让整个模块导入即 SyntaxError，故先算好再插值。
+    exit_quality_block = (
+        "\n【离场质量与盈利回吐分析】:\n" + exit_quality_brief + "\n"
+        if exit_quality_brief
+        else ""
+    )
+
     prompt = f"""======================= 【当前认知复盘基准时间】 =======================
 【复盘基准时间】: {now_bj_str}
 
@@ -642,7 +650,7 @@ def compose_evolution_prompts(closed_trades: List[Dict[str, Any]], existing_memo
 - 当前聚焦标的池: {TARGET_INSTRUMENTS}
 
 {breakdown_text}
-{("\n【离场质量与盈利回吐分析】:\n" + exit_quality_brief + "\n") if exit_quality_brief else ""}
+{exit_quality_block}
 
 【逐笔历史交易明细 (按时间排序)】:
 {json.dumps(closed_trades, indent=2, ensure_ascii=False)}
