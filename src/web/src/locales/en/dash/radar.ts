@@ -97,6 +97,7 @@ export const enRadar = {
       no_order_confirmation: "The exchange acknowledgement could not be verified.",
       session_closed: "The instrument is outside its trading session.",
       invalid_data: "Market data or factors are incomplete.",
+      adx_too_low: "1H ADX is below 14, trend strength is insufficient; entries are blocked.",
       size_below_minimum: "Order size is too small given the risk budget.",
       reconcile_failed: "Pending orders could not be reconciled.",
       existing_order: "An order for this instrument is already pending.",

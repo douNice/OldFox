@@ -41,6 +41,123 @@ from astra_backend.llm.store_normalize import (
 )
 
 
+_USER_OVERLAY_FILENAME = "llm_models.user.json"
+
+
+def _user_overlay_path(config_file: Path) -> Path:
+    """用户配置覆盖层路径。
+
+    外部托管进程会周期性整体重写主配置文件（llm_models.json）与 .env，
+    用户在后台保存的模型/主脑选择因此会被冲掉。覆盖层单独持久化用户改动，
+    每次加载主文件后回填，保证「后台保存的配置」始终生效。
+    """
+    return Path(config_file).with_name(_USER_OVERLAY_FILENAME)
+
+
+def load_user_overlay(config_file: Path) -> Dict[str, Any]:
+    path = _user_overlay_path(config_file)
+    if not path.exists():
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            obj = json.load(fh)
+        return obj if isinstance(obj, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_user_overlay(
+    config_file: Path,
+    config: Dict[str, Any],
+    deleted_models: Optional[List[Dict[str, str]]] = None,
+) -> None:
+    """落盘用户配置快照（供外部重写主文件后自动回填）。"""
+    overlay: Dict[str, Any] = {
+        "providers": copy.deepcopy(config.get("providers") or []),
+        "models": copy.deepcopy(config.get("models") or []),
+        "active_model_id": config.get("active_model_id", ""),
+        "active_provider_id": config.get("active_provider_id", ""),
+        "active_reasoning_effort": config.get("active_reasoning_effort", "high"),
+        "thinking_timeout": config.get("thinking_timeout"),
+        "request_attempts": config.get("request_attempts"),
+        "fallback_model_ids": copy.deepcopy(config.get("fallback_model_ids") or []),
+    }
+    prev = load_user_overlay(config_file)
+    deleted: List[Dict[str, str]] = [d for d in (prev.get("deleted_models") or []) if isinstance(d, dict)]
+    for item in deleted_models or []:
+        if not isinstance(item, dict) or not item.get("id"):
+            continue
+        entry = {"id": str(item["id"]), "provider_id": str(item.get("provider_id") or "")}
+        if entry not in deleted:
+            deleted.append(entry)
+    overlay["deleted_models"] = deleted
+    _atomic_write_json(_user_overlay_path(config_file), overlay)
+
+
+def apply_user_overlay(data: Dict[str, Any], overlay: Dict[str, Any]) -> Dict[str, Any]:
+    """把用户快照盖回被外部同步的文档：补回用户模型、过滤用户删除项、主脑回到用户选择。"""
+    if not overlay:
+        return data
+    removed = {
+        (str(d.get("id")), str(d.get("provider_id") or ""))
+        for d in (overlay.get("deleted_models") or [])
+        if isinstance(d, dict) and d.get("id")
+    }
+    providers = [p for p in (data.get("providers") or []) if isinstance(p, dict)]
+    prov_by_id = {p.get("id"): p for p in providers if p.get("id")}
+
+    for op in overlay.get("providers") or []:
+        if not isinstance(op, dict) or not op.get("id"):
+            continue
+        pid = op["id"]
+        models = [
+            m for m in (op.get("models") or [])
+            if isinstance(m, dict) and (str(m.get("id")), pid) not in removed
+        ]
+        cur = prov_by_id.get(pid)
+        if cur is None:
+            filled = copy.deepcopy(op)
+            filled["models"] = copy.deepcopy(models)
+            providers.append(filled)
+            prov_by_id[pid] = filled
+            continue
+        # 供应商凭据沿用主文件里的最新值（外部可能已轮换 key），只补回用户新增的模型
+        if not isinstance(cur.get("models"), list):
+            cur["models"] = []
+        have_nested = {m.get("id") for m in cur["models"] if isinstance(m, dict)}
+        for m in models:
+            if m.get("id") not in have_nested:
+                cur["models"].append(copy.deepcopy(m))
+    data["providers"] = providers
+
+    flat = [
+        m for m in (data.get("models") or [])
+        if isinstance(m, dict) and (str(m.get("id")), str(m.get("provider_id") or "")) not in removed
+    ]
+    have_flat = {m.get("id") for m in flat}
+    for m in overlay.get("models") or []:
+        if not isinstance(m, dict) or not m.get("id"):
+            continue
+        if (str(m["id"]), str(m.get("provider_id") or "")) in removed:
+            continue
+        if m["id"] not in have_flat:
+            flat.append(copy.deepcopy(m))
+            have_flat.add(m["id"])
+    data["models"] = flat
+
+    for key in (
+        "active_model_id",
+        "active_provider_id",
+        "active_reasoning_effort",
+        "thinking_timeout",
+        "request_attempts",
+        "fallback_model_ids",
+    ):
+        if overlay.get(key) not in (None, "", []):
+            data[key] = copy.deepcopy(overlay[key])
+    return data
+
+
 def init_llm_config(config_file: Path) -> Dict[str, Any]:
     """Load or initialize clean, user-centric model configuration with multi-provider support."""
     from ..config import settings
@@ -54,6 +171,10 @@ def init_llm_config(config_file: Path) -> Dict[str, Any]:
                     data = loaded
         except Exception:
             data = {}
+
+    # 外部托管进程重写主文件后，用用户覆盖层把后台保存的模型与主脑选择盖回来
+    overlay = load_user_overlay(config_file)
+    data = apply_user_overlay(data, overlay)
 
     # Extract current settings from .env / settings
     # 安全约束：不再内置任何私有中继网关作为静默默认，出口地址必须由用户显式配置。
@@ -190,7 +311,7 @@ def init_llm_config(config_file: Path) -> Dict[str, Any]:
         merged_providers=merged_providers    )
 
     # ── 韧性配置解析：请求次数 + 回退模型链（脏数据自愈）──
-    return finalize_config_document(
+    finalized = finalize_config_document(
         DEFAULT_REQUEST_ATTEMPTS=DEFAULT_REQUEST_ATTEMPTS,
         List=List,
         MAX_FALLBACK_MODELS=MAX_FALLBACK_MODELS,
@@ -206,6 +327,7 @@ def init_llm_config(config_file: Path) -> Dict[str, Any]:
         merged_providers=merged_providers,
         os=os,
         thinking_timeout=thinking_timeout    )
+    return finalized
 
 
 def load_llm_config(config: Dict[str, Any], mask_keys: bool = True) -> Dict[str, Any]:
@@ -463,6 +585,7 @@ def activate_provider_model(config_file: Path, reload_config: Callable[[], Dict[
         timeout_val = max(5.0, min(float(thinking_timeout), 1800.0))
         config["thinking_timeout"] = timeout_val
     _atomic_write_json(config_file, config)
+    save_user_overlay(config_file, config)
 
     # Sync to .env and secrets
     (base_url, api_key) = resolve_effective_endpoint(
@@ -552,6 +675,7 @@ def update_llm_settings(config_file: Path, reload_config: Callable[[], Dict[str,
         config["fallback_model_ids"] = cleaned
 
     _atomic_write_json(config_file, config)
+    save_user_overlay(config_file, config)
     if env_values:
         update_env(env_values)
         refresh_settings()
@@ -653,6 +777,7 @@ def upsert_model(config_file: Path, reload_config: Callable[[], Dict[str, Any]],
             pass
 
     _atomic_write_json(config_file, config)
+    save_user_overlay(config_file, config)
     return {
         "model_id": mid,
         "name": name,
@@ -726,6 +851,11 @@ def delete_model(config_file: Path, reload_config: Callable[[], Dict[str, Any]],
 
     config["models"] = filtered
     _atomic_write_json(config_file, config)
+    save_user_overlay(
+        config_file,
+        config,
+        deleted_models=[{"id": str(model_id), "provider_id": str(provider_id or "")}],
+    )
     return True
 
 
@@ -827,6 +957,7 @@ def upsert_provider(config_file: Path, reload_config: Callable[[], Dict[str, Any
                 pass
 
     _atomic_write_json(config_file, config)
+    save_user_overlay(config_file, config)
     return {"id": pid, "name": name, "base_url": base_url}
 
 
@@ -842,6 +973,7 @@ def toggle_provider(config_file: Path, reload_config: Callable[[], Dict[str, Any
     else:
         p["enabled"] = bool(enabled)
     _atomic_write_json(config_file, config)
+    save_user_overlay(config_file, config)
     return {"id": provider_id, "enabled": p["enabled"]}
 
 
@@ -858,8 +990,14 @@ def clear_provider_models(config_file: Path, reload_config: Callable[[], Dict[st
             f"供应商 {provider_id} 名下挂着当前激活模型 {active_mid}；请先切换主脑模型再清空。"
         )
     p["models"] = []
+    removed_models = [
+        {"id": str(m.get("id")), "provider_id": provider_id}
+        for m in config.get("models", [])
+        if m.get("provider_id") == provider_id and m.get("id")
+    ]
     config["models"] = [m for m in config.get("models", []) if m.get("provider_id") != provider_id]
     _atomic_write_json(config_file, config)
+    save_user_overlay(config_file, config, deleted_models=removed_models)
     return True
 
 
@@ -879,10 +1017,16 @@ def delete_provider(config_file: Path, reload_config: Callable[[], Dict[str, Any
         raise ValueError(
             f"供应商 {provider_id} 名下挂着当前激活模型 {active_mid}；请先切换主脑模型再删除。"
         )
+    removed_models = [
+        {"id": str(m.get("id")), "provider_id": provider_id}
+        for m in config.get("models", [])
+        if m.get("provider_id") == provider_id and m.get("id")
+    ]
     config["providers"] = [p for p in providers if p.get("id") != provider_id]
     # 级联：顶层扁平列表里属于该供应商的模型一并移除，避免幽灵模型
     config["models"] = [
         m for m in config.get("models", []) if m.get("provider_id") != provider_id
     ]
     _atomic_write_json(config_file, config)
+    save_user_overlay(config_file, config, deleted_models=removed_models)
     return True

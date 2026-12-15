@@ -16,6 +16,7 @@ try:
         COUNTER_4H_MIN_CONFIDENCE,
         RISK_PER_TRADE_EQUITY_RATIO,
         MAX_RISK_PER_TRADE_USDT,
+        ADX_MIN_ENTRY,
         effective_atr_floor_ratio,
     )
 except Exception:
@@ -26,6 +27,7 @@ except Exception:
             COUNTER_4H_MIN_CONFIDENCE,
             RISK_PER_TRADE_EQUITY_RATIO,
             MAX_RISK_PER_TRADE_USDT,
+            ADX_MIN_ENTRY,
             effective_atr_floor_ratio,
         )
     except Exception:
@@ -34,6 +36,7 @@ except Exception:
         COUNTER_4H_MIN_CONFIDENCE = 80.0
         RISK_PER_TRADE_EQUITY_RATIO = 0.02
         MAX_RISK_PER_TRADE_USDT = 0.0
+        ADX_MIN_ENTRY = 14.0
         def effective_atr_floor_ratio(tier: str = "") -> float:
             return {"tier_1_bluechip": 0.005, "tier_2_momentum": 0.008, "tier_3_high_vol": 0.012}.get(str(tier or ""), 0.008)
 
@@ -692,6 +695,20 @@ def execute_entry_scan(*,
         if f.get("market_data_valid") is False:
             ENTRY_OUTCOMES[inst_id] = {"status": "blocked", "reason_code": "invalid_data"}
             print(f"[行情闸门] {f['name']} 行情数据不完整或指标缺失，禁止开仓")
+            continue
+
+        # ADX 趋势强度硬闸：1H ADX 低于阈值视为无趋势震荡，禁止开仓（ADX 缺失时保持中性不拦截）
+        _adx_raw = f.get("adx_1h")
+        if _adx_raw is None and isinstance(f.get("trend_momentum"), dict):
+            _adx_raw = f["trend_momentum"].get("adx_1h")
+        try:
+            _adx_num = float(_adx_raw) if _adx_raw is not None and _adx_raw != "" else None
+        except (TypeError, ValueError):
+            _adx_num = None
+        if ADX_MIN_ENTRY > 0 and _adx_num is not None and _adx_num < ADX_MIN_ENTRY:
+            ENTRY_OUTCOMES[inst_id] = {"status": "blocked", "reason_code": "adx_too_low"}
+            print(f"[ADX 闸门] {f['name']} 1H ADX={_adx_num:.1f} < {ADX_MIN_ENTRY:g}，趋势强度不足，禁止开仓")
+            _record_entry_diagnostic(f.get("name"), "gate", 0.0, f"1H ADX={_adx_num:.1f} 低于 {ADX_MIN_ENTRY:g}，无趋势禁止开仓")
             continue
 
         score, action, reasons, strat_tag, strat_desc = evaluate_asset_signal(f)

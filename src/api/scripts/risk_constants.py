@@ -185,6 +185,8 @@ if MAX_RISK_REWARD_RATIO < MIN_RISK_REWARD_RATIO:
     MAX_RISK_REWARD_RATIO = MIN_RISK_REWARD_RATIO
 # 新开仓最低 AI 置信度门禁。
 MIN_ENTRY_CONFIDENCE = _env_float("ASTRA_MIN_ENTRY_CONFIDENCE", 68.0)
+# 新开仓最低 1H ADX 趋势强度门禁：ADX 低于该值视为无趋势震荡，禁止开仓（<=0 关闭该门禁）。
+ADX_MIN_ENTRY = _env_float("ASTRA_ADX_MIN_ENTRY", 14.0)
 
 # ── 组3 · 止损与熔断 ──────────────────────────────────────────────
 # 单笔基准止损 ATR 宽度（× 1H ATR）。

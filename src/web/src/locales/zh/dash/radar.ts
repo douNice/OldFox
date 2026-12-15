@@ -103,6 +103,7 @@ export const zhRadar = {
       no_order_confirmation: "未收到可核验的交易所确认。",
       session_closed: "标的当前不在交易时段。",
       invalid_data: "行情或因子数据不完整。",
+      adx_too_low: "1H ADX 低于 14，趋势强度不足，禁止开仓。",
       size_below_minimum: "风险预算下的下单量不足。",
       reconcile_failed: "本轮挂单对账失败。",
       existing_order: "同标的已有在途委托。",

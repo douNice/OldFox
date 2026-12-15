@@ -441,6 +441,7 @@ def fetch_single_instrument_data(item, all_positions, usdt_available, *,
                             "donchian_low_60_4h",
                             "ema21_4h",
                             "ema55_4h",
+                            "adx_1h",
                         ):
                             if f.get(_fk) is None and _tm.get(_fk) is not None:
                                 f[_fk] = _tm.get(_fk)
