@@ -27,6 +27,8 @@ from astra_backend.llm.transport import (
     _LLMHardError,
     _LLMTransientError,
     _attempt_llm_call,
+    _parse_stream_body,
+    _stream_required,
     build_request_spec,
 )
 
@@ -474,6 +476,61 @@ def test_llm_connection(reload_config: Callable[[], Dict[str, Any]],
             err_body = exc.read().decode("utf-8", errors="replace")
         except Exception:
             pass
+
+        # 只收流式的上游（Codex 专用中转等）：改流式再测一次，把 SSE 聚合成完整回复
+        if _stream_required(status_code, err_body):
+            try:
+                s_endpoint, s_headers, s_payload = build_request_spec(
+                    model=model,
+                    messages=test_messages,
+                    base_url=cleaned_url,
+                    api_key=api_key,
+                    api_format=api_format,
+                    reasoning_effort=reasoning_effort,
+                    temperature=0.1,
+                    reasoning_type=reasoning_type,
+                    api_path=api_path or _lookup_api_path(reload_config, cleaned_url, model),
+                    stream=True,
+                )
+                s_req = urllib.request.Request(
+                    s_endpoint, data=json.dumps(s_payload).encode("utf-8"), headers=s_headers
+                )
+                t1 = time.perf_counter()
+                with urllib.request.urlopen(s_req, timeout=timeout) as s_resp:
+                    s_latency = int((time.perf_counter() - t1) * 1000)
+                    s_body = s_resp.read()
+                s_content, s_reasoning, s_usage = _parse_stream_body(s_body, api_format)
+                if s_content or s_reasoning:
+                    s_usage = s_usage if isinstance(s_usage, dict) else {}
+                    reasoning_tokens = None
+                    for _details_key in ("completion_tokens_details", "output_tokens_details"):
+                        _details = s_usage.get(_details_key)
+                        if isinstance(_details, dict) and _details.get("reasoning_tokens") is not None:
+                            reasoning_tokens = _details["reasoning_tokens"]
+                            break
+                    if reasoning_tokens is None:
+                        reasoning_tokens = s_usage.get("reasoning_tokens")
+                    if reasoning_tokens is None and s_reasoning:
+                        reasoning_tokens = len(s_reasoning.split())
+                    format_label = next((f["name"] for f in SUPPORTED_API_FORMATS if f["id"] == api_format), api_format)
+                    return {
+                        "ok": True,
+                        "status_code": 200,
+                        "latency_ms": s_latency,
+                        "model": model,
+                        "api_format": api_format,
+                        "api_format_name": format_label,
+                        "endpoint": s_endpoint,
+                        "response_preview": s_content[:120] if s_content else "(响应成功，返回空正文)",
+                        "reasoning_detected": bool(s_reasoning),
+                        "reasoning_tokens": reasoning_tokens,
+                        "total_tokens": s_usage.get("total_tokens")
+                        or (s_usage.get("input_tokens", 0) + s_usage.get("output_tokens", 0)),
+                        "payload_sent": {k: v for k, v in s_payload.items() if k not in ("messages", "input")},
+                        "compatibility_note": f"该上游只接受流式请求，已自动改流式测试并聚合回完整回复（协议 {api_format}）",
+                    }
+            except Exception:
+                pass
 
         # Adaptive fallback retry
         is_param_conflict = any(kw in err_body.lower() for kw in [

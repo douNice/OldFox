@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import socket
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -51,6 +52,240 @@ def _is_transient_http(code: int, body: str) -> bool:
     if code in (400, 401, 402, 403) and any(m in low for m in TRANSIENT_MARKERS):
         return True
     return False
+
+
+# ── 仅流式上游（Codex 专用中转、claude-relay-service 的 Responses 端点等）──────
+# 这类上游对不带 stream:true 的请求直接 400（"Stream must be set to true"），
+# 而后台推演是"一次读完"的非流式调用。策略：先按非流式发，命中该错误后
+# 改流式重发、把 SSE 增量聚合成完整回复；并记住这个出口，后续直接走流式，
+# 不再为每次调用白付一次 400。
+_STREAM_ONLY_TTL_S = 6 * 3600
+_STREAM_ONLY: Dict[Tuple[str, str], float] = {}
+_STREAM_ONLY_LOCK = threading.Lock()
+
+#: 上游 400/422 里出现这些词，判定为"必须流式"（中英文常见文案，含中转改写）
+_STREAM_REQUIRED_MARKERS = (
+    "只接受流式", "只支持流式", "仅支持流式", "流式输出", "流式返回",
+    "streaming mode only", "stream must be", "must be set to true",
+    "requires stream", "stream is required", "stream required",
+    "only supports stream", "only accepts stream", "only allows stream",
+    "set stream to true", "stream=true", "stream: true", "stream:true",
+)
+
+
+def _stream_required(code: int, body: str) -> bool:
+    """上游的报错是否在说"这条请求必须带 stream:true"。"""
+    if code not in (400, 422):
+        return False
+    low = (body or "").lower()
+    if "stream" not in low:
+        return False
+    return any(m in low for m in _STREAM_REQUIRED_MARKERS)
+
+
+def _mark_stream_only(base_url: str, model: str) -> None:
+    key = (str(base_url or ""), str(model or ""))
+    with _STREAM_ONLY_LOCK:
+        _STREAM_ONLY[key] = time.time()
+
+
+def _is_stream_only(base_url: str, model: str) -> bool:
+    key = (str(base_url or ""), str(model or ""))
+    with _STREAM_ONLY_LOCK:
+        seen = _STREAM_ONLY.get(key)
+        if seen is None:
+            return False
+        if time.time() - seen > _STREAM_ONLY_TTL_S:
+            _STREAM_ONLY.pop(key, None)
+            return False
+        return True
+
+
+def reset_stream_only_cache() -> None:
+    """清空"仅流式"记忆（测试隔离与配置变更后复位用）。"""
+    with _STREAM_ONLY_LOCK:
+        _STREAM_ONLY.clear()
+
+
+def _iter_sse(text: str):
+    """逐条产出 (event_name, data)；`: keepalive` 之类的注释行直接丢弃。"""
+    event = ""
+    chunk: List[str] = []
+    for raw in text.splitlines():
+        line = raw.rstrip("\r")
+        if not line:
+            if chunk:
+                yield event, "\n".join(chunk)
+            event, chunk = "", []
+            continue
+        if line.startswith(":"):
+            continue
+        if line.startswith("event:"):
+            event = line[6:].strip()
+            continue
+        if line.startswith("data:"):
+            chunk.append(line[5:].lstrip())
+    if chunk:
+        yield event, "\n".join(chunk)
+
+
+def _parse_stream_body(body_bytes: bytes, api_format: str) -> Tuple[str, str, Dict[str, Any]]:
+    """把 SSE 流聚合成一次完整回复，再交给 `_parse_llm_response` 统一解析。
+
+    流式只解决"上游只收 stream:true"这件事：对外的正文、推演内容与用量口径
+    与缓冲解析完全一致，调用方无需感知。
+    """
+    text = body_bytes.decode("utf-8", errors="replace")
+    usage: Dict[str, Any] = {}
+    text_parts: List[str] = []
+    reason_parts: List[str] = []
+    finish = ""
+    final_obj: Optional[Dict[str, Any]] = None
+
+    for name, data in _iter_sse(text):
+        data = (data or "").strip()
+        if not data or data == "[DONE]":
+            continue
+        try:
+            obj = json.loads(data)
+        except ValueError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        if isinstance(obj.get("usage"), dict) and obj["usage"]:
+            usage = dict(obj["usage"])
+
+        if api_format == "openai_responses":
+            etype = str(obj.get("type") or name or "")
+            if etype == "response.output_text.delta":
+                text_parts.append(str(obj.get("delta") or ""))
+            elif etype in (
+                "response.reasoning_summary_text.delta",
+                "response.reasoning_text.delta",
+                "response.reasoning.delta",
+            ):
+                reason_parts.append(str(obj.get("delta") or ""))
+            elif etype == "response.completed":
+                resp_obj = obj.get("response")
+                if isinstance(resp_obj, dict):
+                    final_obj = resp_obj
+            elif etype in ("response.failed", "response.error", "error"):
+                raise _LLMHardError(f"上游流式返回错误事件：{json.dumps(obj, ensure_ascii=False)[:280]}")
+            continue
+
+        if api_format == "claude_messages":
+            etype = str(obj.get("type") or name or "")
+            if etype == "content_block_delta":
+                delta = obj.get("delta") if isinstance(obj.get("delta"), dict) else {}
+                if delta.get("type") == "thinking_delta":
+                    reason_parts.append(str(delta.get("thinking") or ""))
+                elif delta.get("type") != "input_json_delta":
+                    text_parts.append(str(delta.get("text") or ""))
+            elif etype == "message_delta":
+                stop_reason = (obj.get("delta") or {}).get("stop_reason")
+                if stop_reason:
+                    finish = str(stop_reason)
+            continue
+
+        for choice in obj.get("choices") or []:
+            if not isinstance(choice, dict):
+                continue
+            delta = choice.get("delta") if isinstance(choice.get("delta"), dict) else {}
+            if delta.get("content"):
+                text_parts.append(str(delta["content"]))
+            if delta.get("reasoning_content"):
+                reason_parts.append(str(delta["reasoning_content"]))
+            message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
+            if message.get("content"):
+                text_parts.append(str(message["content"]))
+            if choice.get("finish_reason"):
+                finish = str(choice["finish_reason"])
+
+    if api_format == "openai_responses" and isinstance(final_obj, dict):
+        return _parse_llm_response(api_format, final_obj)
+
+    content = "".join(text_parts).strip()
+    reasoning = "".join(reason_parts).strip()
+
+    if api_format == "claude_messages":
+        blocks: List[Dict[str, Any]] = []
+        if reasoning:
+            blocks.append({"type": "thinking", "thinking": reasoning})
+        if content:
+            blocks.append({"type": "text", "text": content})
+        return _parse_llm_response(api_format, {"content": blocks, "usage": usage, "stop_reason": finish or "end_turn"})
+
+    if api_format == "openai_responses":
+        return _parse_llm_response(api_format, {
+            "output_text": content,
+            "output": [{"type": "reasoning", "content": reasoning}] if reasoning else [],
+            "usage": usage,
+            "status": "completed",
+        })
+
+    return _parse_llm_response(api_format, {
+        "choices": [{"message": {"content": content, "reasoning_content": reasoning}, "finish_reason": finish or "stop"}],
+        "usage": usage,
+    })
+
+
+def _classify_http_failure(code: int, body: str, model: str) -> Exception:
+    """把上游 HTTP 失败分成"可重试（瞬时）"与"换模型（硬故障）"两类。"""
+    if _is_transient_http(code, body):
+        # 504=上游已超时：链上有下一个模型则立即切换，不再原地烧第二个超时窗口
+        return _LLMTransientError(
+            f"LLM 网关返回 HTTP {code}（模型 {model}）：{(body or '')[:280]}",
+            fail_over_now=(code == 504),
+        )
+    return _LLMHardError(f"LLM 网关返回 HTTP {code}（模型 {model}）：{(body or '')[:280]}")
+
+
+def _stream_request(
+    endpoint: str,
+    headers: Dict[str, str],
+    payload: Dict[str, Any],
+    api_format: str,
+    effective_timeout: float,
+) -> Tuple[str, str, Dict[str, Any], int]:
+    """按流式发一次请求，读完整条 SSE 后聚合成与非流式一致的返回值。"""
+    model = str(payload.get("model") or "")
+    t0 = time.perf_counter()
+    _headers = dict(headers)
+    _headers.setdefault("Accept", "text/event-stream")
+    req = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=_headers)
+
+    try:
+        with urllib.request.urlopen(req, timeout=effective_timeout) as resp:
+            body_bytes = resp.read()
+            latency_ms = int((time.perf_counter() - t0) * 1000)
+    except urllib.error.HTTPError as exc:
+        err_b = ""
+        try:
+            err_b = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        raise _classify_http_failure(exc.code, err_b, model) from exc
+    except (TimeoutError, socket.timeout) as exc:
+        raise _LLMTransientError(
+            f"LLM 推演超时（已达到思考上限时间 {effective_timeout:.0f}s）：模型思考链过长未在时限内完成响应，可前往后台 AI 模型设置中调大思考上限时间",
+            timed_out=True,
+            fail_over_now=True,
+        ) from exc
+    except urllib.error.URLError as exc:
+        reason = getattr(exc, "reason", None)
+        timed_out = isinstance(reason, (socket.timeout, TimeoutError))
+        raise _LLMTransientError(
+            f"LLM 连接层异常（模型 {model}）：{type(reason).__name__ if reason is not None else type(exc).__name__}: {str(reason or exc)[:220]}",
+            timed_out=timed_out,
+            fail_over_now=timed_out,
+        ) from exc
+    except (ValueError, OSError) as exc:
+        raise _LLMTransientError(f"LLM 流式响应读取失败（模型 {model}）：{str(exc)[:200]}") from exc
+
+    content, reasoning, usage = _parse_stream_body(body_bytes, api_format)
+    if not content and not reasoning:
+        raise _LLMTransientError(f"模型 {model} 返回空正文（流式 200 但无 content/reasoning，疑似上游静默失败）")
+    return content, reasoning, usage, latency_ms
 
 
 def _parse_llm_response(target_format: str, res_json: Dict[str, Any]) -> Tuple[str, str, Dict[str, Any]]:
@@ -167,8 +402,14 @@ def build_request_spec(
     reasoning_type: str = "auto",
     max_tokens: int = 4096,
     api_path: str = "",
+    stream: bool = False,
 ) -> Tuple[str, Dict[str, str], Dict[str, Any]]:
-    """Build endpoint URL, headers, and request payload according to the specific API protocol format."""
+    """Build endpoint URL, headers, and request payload according to the specific API protocol format.
+
+    `stream=True` 只用于"上游只接受流式"的通道（Codex 专用中转等）：
+    请求体加 stream:true，响应由 `_parse_stream_body` 聚合成一次完整回复。
+    默认 False，其余通道行为不变。
+    """
     cleaned_url = base_url.rstrip("/")
     # 「API 路径」字段生效：标准路径由协议格式决定；仅非标准自定义路径覆盖之。
     custom_path = str(api_path or "").strip()
@@ -269,6 +510,9 @@ def build_request_spec(
                 else {"type": "tool", "name": tool_name}
             )
 
+        if stream:
+            payload["stream"] = True
+
         return endpoint, headers, payload
 
     # Protocol 2: OpenAI Responses API (/responses)
@@ -306,6 +550,9 @@ def build_request_spec(
                 payload["text"] = {"format": {"type": "json_object"}}
         if effort in ("max", "xhigh", "high", "medium", "low", "minimal"):
             payload["reasoning"] = {"effort": effort}
+
+        if stream:
+            payload["stream"] = True
 
         return endpoint, headers, payload
 
@@ -363,6 +610,9 @@ def build_request_spec(
         if response_format and rtype != "deepseek_reasoner":
             payload["response_format"] = response_format
 
+        if stream:
+            payload["stream"] = True
+
         return endpoint, headers, payload
 
 
@@ -396,18 +646,28 @@ def _attempt_llm_call(
     effective_timeout: float,
 ) -> Tuple[str, str, Dict[str, Any], int]:
     """单次请求一个模型；失败时抛 _LLMTransientError（可重试）或 _LLMHardError（换模型）。"""
-    endpoint, headers, payload = build_request_spec(
-        model=cand["model"],
+    api_format = cand.get("api_format", "openai_chat")
+    base_url = cand["base_url"]
+    model_name = cand["model"]
+    spec_kwargs: Dict[str, Any] = dict(
+        model=model_name,
         messages=messages,
-        base_url=cand["base_url"],
+        base_url=base_url,
         api_key=cand.get("api_key", ""),
-        api_format=cand.get("api_format", "openai_chat"),
+        api_format=api_format,
         reasoning_effort=cand.get("reasoning_effort", "high"),
         temperature=temperature,
         response_format=response_format,
         reasoning_type=cand.get("reasoning_type", "auto"),
         api_path=cand.get("api_path", ""),
     )
+
+    # 已知"只收流式"的出口：直接走流式，不再每次先吃一个 400
+    if _is_stream_only(base_url, model_name):
+        endpoint, headers, payload = build_request_spec(**spec_kwargs, stream=True)
+        return _stream_request(endpoint, headers, payload, api_format, effective_timeout)
+
+    endpoint, headers, payload = build_request_spec(**spec_kwargs)
 
     t0 = time.perf_counter()
     req = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=headers)
@@ -419,6 +679,11 @@ def _attempt_llm_call(
             err_b = exc.read().decode("utf-8", errors="replace")
         except Exception:
             pass
+        # 上游只收流式（Codex 专用中转等）：记住这个出口，改流式重发一次并聚合
+        if _stream_required(exc.code, err_b):
+            _mark_stream_only(base_url, model_name)
+            s_endpoint, s_headers, s_payload = build_request_spec(**spec_kwargs, stream=True)
+            return _stream_request(s_endpoint, s_headers, s_payload, api_format, effective_timeout)
         # Adaptive fallback retry on rejected parameter (400: reasoning_effort/temperature/response_format)
         if (
             exc.code == 400
