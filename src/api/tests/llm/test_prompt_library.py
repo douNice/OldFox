@@ -194,7 +194,7 @@ class PromptLibraryTests(unittest.TestCase):
         self.assertEqual(compiled, "有效内容")
 
     def test_the_single_shipped_preset_is_registered_and_valid(self):
-        """出厂预设只剩**一条**「全形态波段策略」（2026-09-30 用户拍板）。
+        """出厂预设为「全形态波段策略」（2026-09-30 拍板）与「裸K交易策略」（后增）。
 
         旧的 `stable`（全维度波段强化版）与 `wide_oscillation`（宽幅震荡箱体收割版）
         已被淘汰：用户反馈"每次止盈十几二十 U、亏损一大笔"，两条预设把招式写死成
@@ -210,8 +210,8 @@ class PromptLibraryTests(unittest.TestCase):
         lib = library.load_library()
         self.assertEqual(lib["active_profile_id"], "allpattern_swing")
 
-        # 1. 代码预设字典只留这一条**身份**（正文已不在代码里）
-        self.assertEqual(list(library.PRESETS), ["allpattern_swing"])
+        # 1. 代码预设字典只留出厂方案的身份（正文已不在代码里）
+        self.assertEqual(list(library.PRESETS), ["allpattern_swing", "naked_k"])
         self.assertNotIn("stable", library.PRESETS, "旧预设必须彻底淘汰，不得留在兜底里")
         self.assertNotIn("wide_oscillation", library.PRESETS, "旧预设必须彻底淘汰")
 
@@ -225,9 +225,15 @@ class PromptLibraryTests(unittest.TestCase):
         check = library.validate_profile(prof)
         self.assertTrue(check["valid"], f"新样板校验失败: {check['errors']}")
 
-        # 3. all_profiles 只返回这一条（顺序表也只剩它）
+        # 3. all_profiles 返回全部出厂方案（allpattern_swing 在前，裸K交易策略紧随其后）
         ids = [p["id"] for p in library.all_profiles()]
-        self.assertEqual(ids, ["allpattern_swing"])
+        self.assertEqual(ids, ["allpattern_swing", "naked_k"])
+        naked_k = library.get_profile("naked_k")
+        self.assertTrue(any(str(m.get("content") or "").strip()
+                            for m in naked_k["pipelines"]["trading_system"]),
+                        "裸K方案 trading_system 管线为空")
+        self.assertTrue(library.validate_profile(naked_k)["valid"],
+                        library.validate_profile(naked_k)["errors"])
 
         # 4. 样板必须给模型留自由度：不得把招式写死成某一种形态
         blob = json.dumps(prof, ensure_ascii=False)

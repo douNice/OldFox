@@ -309,6 +309,33 @@ PRESETS: dict[str, dict[str, Any]] = {
             'evolution_user': [],
         },
     },
+    'naked_k': {
+        'id': 'naked_k',
+        'name': '裸K交易策略',
+        'description': '裸K价格行为体系：结构 → 位置 → 信号，只认已收盘的信号K线且必须落在关键位，'
+                       '配合 R 倍数、清算缓冲与资金费率做合约专属风控。知识库见 skills/naked-k/。'
+                       '提示词正文见 data/prompt_library.json。',
+        'editable': True,
+        'enabled': True,
+        'editor_mode': 'modules',
+        'simple_policy': {
+            'strategy': '',
+            'review_focus': '',
+            'participation': 'balanced',
+            'evidence': 'strict',
+            'risk_budget': 'middle',
+        },
+        'trading_system': '',
+        'trading_user': '',
+        'evolution_system': '',
+        'evolution_user': '',
+        'pipelines': {
+            'trading_system': [],
+            'trading_user': [],
+            'evolution_system': [],
+            'evolution_user': [],
+        },
+    },
 }
 EMPTY_CUSTOM = {
     "id": "custom-default", "name": "自定义方案", "description": "用自然语言调整策略，硬风控始终由系统锁定。", "editable": True,
