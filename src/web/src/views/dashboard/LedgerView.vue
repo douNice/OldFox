@@ -8,7 +8,7 @@ import { Download, ScrollText, Landmark, Zap, Database } from 'lucide-vue-next';
 import { useDashboardStore } from '../../stores/dashboard';
 import DataGate from '../../components/dashboard/DataGate.vue';
 import { useI18n } from '../../composables/useI18n';
-import { fmtNum, fmtSigned, fmtPct, fmtPrice, arrow, dirClass, cleanReason, fmtDate, fmtDateTime } from '../../utils/format';
+import { fmtNum, fmtSigned, fmtPct, fmtPrice, arrow, dirClass, cleanReason, fmtDate, fmtDateTime, parseTime } from '../../utils/format';
 import BaseStat from '../../components/base/BaseStat.vue';
 import BaseEmpty from '../../components/base/BaseEmpty.vue';
 import BaseSegmented from '../../components/base/BaseSegmented.vue';
@@ -73,7 +73,24 @@ watch(allTimeScope, () => {
   loadFullLedger();
 });
 
-const all = computed<any[]>(() => (fullLoaded.value ? fullTrades.value : ((store.data as any)?.trades || [])));
+/* 交易台账展示下限：无论本期/全量历史，仅展示 2026-12-08 及之后的记录 */
+const LEDGER_MIN_TIME = '2026-12-08 00:00:00';
+const LEDGER_MIN_MS = parseTime(LEDGER_MIN_TIME).getTime();
+
+function isLedgerVisible(x: any): boolean {
+  for (const key of ['close_time', 'open_time', 'time']) {
+    const raw = x?.[key];
+    if (!raw) continue;
+    const ms = parseTime(raw).getTime();
+    if (Number.isFinite(ms) && ms >= LEDGER_MIN_MS) return true;
+  }
+  return false;
+}
+
+const all = computed<any[]>(() => {
+  const rows = fullLoaded.value ? fullTrades.value : ((store.data as any)?.trades || []);
+  return rows.filter(isLedgerVisible);
+});
 const perf = computed<any>(() => (store.data as any)?.performance || {});
 
 /* —— 筛选状态 —— */

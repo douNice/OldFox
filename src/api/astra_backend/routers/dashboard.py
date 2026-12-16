@@ -96,6 +96,10 @@ def public_ledger(all_time: bool = Query(default=False)) -> dict[str, Any]:
 
     era_reset_time = _resolve_configured_reset_time()
     reset_time = "1970-01-01 00:00:00" if all_time else era_reset_time
+    # 交易台账展示下限：无论本期/全量历史，仅展示 2026-12-08 及之后的记录
+    ledger_min_time = "2026-12-08 00:00:00"
+    if reset_time < ledger_min_time:
+        reset_time = ledger_min_time
 
     valid_trades, _ = load_ledger_lifecycle_trades(
         str(ledger_file), str(ROOT), False, reset_time
