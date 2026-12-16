@@ -607,5 +607,40 @@ class CouncilSuccessPathBugTests(_Harness, unittest.TestCase):
         self.assertLess(guard, use)
 
 
+class CouncilPlanRepairTests(_Harness, unittest.TestCase):
+    """CIO 漏填 playbook 等 schema 校验失败时先做一次结构化修复重推，再决定是否降级。"""
+
+    def _bad_council(self):
+        self.council_cfg = {"enabled": True, "timeout_seconds": 60}
+        self.council_result = (
+            {"decisions": {}},  # 缺 schema_version，模拟 CIO 漏字段导致校验失败
+            {"total_duration_ms": 12, "consensus_mode": "unanimous",
+             "advisors": {"a": {"status": "ok"}}},
+        )
+
+    def test_invalid_council_plan_is_repaired_before_degrading(self):
+        self._bad_council()
+        self.llm_result = (_WAIT_RESPONSE, None, {"total_tokens": 7}, None)
+        out = self._run()
+        self.assertIsInstance(out, dict)
+        self.assertTrue(out.get("assembled"))
+        self.assertEqual(self.health, [("ok",)])
+        self.assertTrue(out["kw"]["council_status"]["ran"])
+        # 修复重推确实走了一次 LLM 请求
+        self.assertIn("PortfolioPlanV2", self.llm_kwargs["messages"][1]["content"])
+
+    def test_unrepairable_council_plan_still_degrades_to_single_model(self):
+        self._bad_council()
+        self.brain_output = None  # 避免 _run 覆盖 self.llm_result，保留坏输出
+        self.llm_result = (json.dumps({"decisions": {}}), None, {}, None)
+        out = self._run(brain_output=None)
+        # 修复仍失败 → 降级到单模型路径，但修复 + 单模型都应尝试过
+        self.assertIsNone(out)
+        status_calls = [c for c in self.telemetry.calls if c[0] and c[0][0] == "failed"]
+        self.assertEqual(len(status_calls), 1)
+        reason = str(status_calls[0][1].get("error", ""))
+        self.assertIn("Invalid PortfolioPlanV2", reason)
+
+
 if __name__ == "__main__":
     unittest.main()

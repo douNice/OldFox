@@ -353,6 +353,40 @@ def dispatch_llm_and_persist_decisions(*,
                 if brain_output is not None:
                     content = json.dumps(brain_output, ensure_ascii=False)
                     brain_output, errors = validate_plan(brain_output)
+                    if errors and execute_llm_request:
+                        # CIO 漏填 playbook 等结构化校验失败时先做一次定向修复重推，
+                        # 修复仍不通过再降级到单模型，避免整场委员会评审作废。
+                        print(f"[AI Brain Council] PortfolioPlanV2 结构修复重推 (errors={len(errors)})")
+                        try:
+                            repair_user_prompt = build_repair_fn(errors, content)
+                            repaired_raw, _, _, _ = execute_llm_request(
+                                messages=[
+                                    {"role": "system", "content": sys_prompt_used},
+                                    {"role": "user", "content": repair_user_prompt},
+                                ],
+                                model=model_name,
+                                base_url=base_url,
+                                api_key=api_key,
+                                api_format=api_format,
+                                reasoning_effort=effort,
+                                temperature=0.1,
+                                response_format={
+                                    "type": "json_schema",
+                                    "json_schema": {"name": "portfolio_plan_v2", "strict": False, "schema": schema_v2},
+                                },
+                                timeout=thinking_timeout,
+                                **({"allow_fallback": False} if strategy else {}),
+                            )
+                            repaired = _parse_brain_json(repaired_raw, json_mod=json, repair_fn=repair_json_object)
+                            fixed_output, fixed_errors = validate_plan(repaired)
+                            if not fixed_errors:
+                                transcript = brain_output.get("council_transcript") if isinstance(brain_output, dict) else None
+                                if isinstance(fixed_output, dict) and transcript is not None:
+                                    fixed_output["council_transcript"] = transcript
+                                brain_output, errors = fixed_output, []
+                                content = repaired_raw
+                        except Exception as repair_exc:
+                            print(f"[AI Brain Council] 结构修复重推失败，保留原始校验错误: {repair_exc}")
                     if errors:
                         raise ValueError("Invalid council PortfolioPlanV2: " + "; ".join(errors[:3]))
                 council_status = {

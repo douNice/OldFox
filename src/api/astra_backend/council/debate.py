@@ -787,9 +787,10 @@ def execute_council_debate(load_config: Callable[[], Dict[str, Any]], resolve_se
         "     * 采纳某位交易员方案时填写其 role_id（例如 \"trader_trend\"、\"trader_momentum\"、\"trader_quant\"）；\n"
         "     * 全员驳回或无人被采纳时填写 \"REJECT_ALL\" 或 null；\n"
         "   - 在 reasoning 中明确写出你的仲裁依据（如「【CIO批复】采纳交易员 A 对 BTC 稳健回踩买多方案，驳回交易员 B 的追多」或「【CIO批复】驳回全员方案，市场震荡全员空仓 WAIT」）；\n"
-        "   - 若批准对某标的开仓（BUY_LONG 或 SELL_SHORT），必须输出完整的四维点位与采纳归属：\n"
+        "   - 若批准对某标的开仓（BUY_LONG 或 SELL_SHORT），必须输出完整的四维点位、playbook 与采纳归属：\n"
         "     {\n"
         '       "action": "BUY_LONG" 或 "SELL_SHORT",\n'
+        '       "playbook": "trend_continuation",  // 开仓必填！必须从 trend_continuation / squeeze_breakout / shock_continuation / shock_reclaim_reversal / wide_range_repricing 中选一个，漏填或留空会导致整轮委员会裁决校验失败\n'
         '       "adopted_role": "trader_trend",  // 明确采纳的交易员 ID（如 trader_trend / trader_momentum / trader_quant），若无则填写 null\n'
         '       "confidence": 82,  // 最终核定置信度整数 0~100\n'
         '       "entry_price": 78250.0,  // 入场参考价（数字）；近盘/高置信机会可贴盘取值，回踩单挂结构位\n'
