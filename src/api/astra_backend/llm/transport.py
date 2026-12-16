@@ -63,6 +63,10 @@ _STREAM_ONLY_TTL_S = 6 * 3600
 _STREAM_ONLY: Dict[Tuple[str, str], float] = {}
 _STREAM_ONLY_LOCK = threading.Lock()
 
+#: 流式体检的独立预算：这类中转的思考链常要 20~60 秒才吐完，
+#: 后台"连通性测试"给非流式请求的 25 秒预算不够用，流式重发单独放宽。
+_STREAM_PROBE_TIMEOUT_S = 120.0
+
 #: 上游 400/422 里出现这些词，判定为"必须流式"（中英文常见文案，含中转改写）
 _STREAM_REQUIRED_MARKERS = (
     "只接受流式", "只支持流式", "仅支持流式", "流式输出", "流式返回",

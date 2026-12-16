@@ -26,6 +26,7 @@ from astra_backend.llm.providers import _join_api_path
 from astra_backend.llm.transport import (
     _LLMHardError,
     _LLMTransientError,
+    _STREAM_PROBE_TIMEOUT_S,
     _attempt_llm_call,
     _parse_stream_body,
     _stream_required,
@@ -496,7 +497,9 @@ def test_llm_connection(reload_config: Callable[[], Dict[str, Any]],
                     s_endpoint, data=json.dumps(s_payload).encode("utf-8"), headers=s_headers
                 )
                 t1 = time.perf_counter()
-                with urllib.request.urlopen(s_req, timeout=timeout) as s_resp:
+                # 流式体检单独放宽预算：思考链型中转常需 20~60 秒才吐完回答
+                s_timeout = max(float(timeout or 0.0), _STREAM_PROBE_TIMEOUT_S)
+                with urllib.request.urlopen(s_req, timeout=s_timeout) as s_resp:
                     s_latency = int((time.perf_counter() - t1) * 1000)
                     s_body = s_resp.read()
                 s_content, s_reasoning, s_usage = _parse_stream_body(s_body, api_format)
