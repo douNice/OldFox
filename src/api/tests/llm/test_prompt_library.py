@@ -211,7 +211,7 @@ class PromptLibraryTests(unittest.TestCase):
         self.assertEqual(lib["active_profile_id"], "allpattern_swing")
 
         # 1. 代码预设字典只留出厂方案的身份（正文已不在代码里）
-        self.assertEqual(list(library.PRESETS), ["allpattern_swing", "naked_k"])
+        self.assertEqual(list(library.PRESETS), ["allpattern_swing", "naked_k", "hybrid_naked_swing"])
         self.assertNotIn("stable", library.PRESETS, "旧预设必须彻底淘汰，不得留在兜底里")
         self.assertNotIn("wide_oscillation", library.PRESETS, "旧预设必须彻底淘汰")
 

@@ -336,6 +336,31 @@ PRESETS: dict[str, dict[str, Any]] = {
             'evolution_user': [],
         },
     },
+    'hybrid_naked_swing': {
+        'id': 'hybrid_naked_swing',
+        'name': '裸K全形态波段增强策略',
+        'description': '融合裸K结构位置交易与全形态波段识别：先判多周期体制，再以关键位和已收盘形态确认，结合因子证据、永续合约过滤和正期望风控完成波段裁决。提示词正文见 data/prompt_library.json。',
+        'editable': True,
+        'enabled': True,
+        'editor_mode': 'modules',
+        'simple_policy': {
+            'strategy': '',
+            'review_focus': '',
+            'participation': 'balanced',
+            'evidence': 'strict',
+            'risk_budget': 'middle',
+        },
+        'trading_system': '',
+        'trading_user': '',
+        'evolution_system': '',
+        'evolution_user': '',
+        'pipelines': {
+            'trading_system': [],
+            'trading_user': [],
+            'evolution_system': [],
+            'evolution_user': [],
+        },
+    },
 }
 EMPTY_CUSTOM = {
     "id": "custom-default", "name": "自定义方案", "description": "用自然语言调整策略，硬风控始终由系统锁定。", "editable": True,
