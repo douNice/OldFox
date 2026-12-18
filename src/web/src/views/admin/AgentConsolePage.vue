@@ -213,6 +213,27 @@ async function handleQuickToggle(payload: {
   }
 }
 
+async function handleOrderModeChange(mode: string) {
+  if (!auth.isSuperadmin || togglingKey.value) return;
+  const current = String(
+    stateSummary.value?.risk?.order_mode || inspectorPayload.value?.risk?.order_mode || '',
+  ).trim().toLowerCase();
+  if (!mode || mode === current) return;
+  togglingKey.value = 'order_mode';
+  try {
+    await put('/api/v1/admin/control-plane/order-mode', {
+      order_mode: mode,
+      auto_snapshot: true,
+    });
+    await loadStateSummary();
+    toast.ok(t('admin.agent.toggleSaved', undefined, { label: t('admin.agent.inspectorOrderMode') }));
+  } catch (e: any) {
+    toast.err(t('admin.agent.toggleFailed', undefined, { msg: e.message || 'error' }));
+  } finally {
+    togglingKey.value = '';
+  }
+}
+
 async function bootstrap() {
   loading.value = true;
   loadError.value = '';
@@ -822,6 +843,7 @@ onBeforeUnmount(() => {
         @refresh="loadStateSummary"
         @stage="stagePrompt"
         @toggle="handleQuickToggle"
+        @orderMode="handleOrderModeChange"
       />
     </div>
   </div>

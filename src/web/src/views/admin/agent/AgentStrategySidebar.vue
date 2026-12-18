@@ -35,6 +35,7 @@ const emit = defineEmits<{
   (e: 'refresh'): void;
   (e: 'stage', payload: StagedPromptContext): void;
   (e: 'toggle', payload: { target: string; enabled: boolean; itemId?: string; label: string }): void;
+  (e: 'orderMode', mode: string): void;
 }>();
 
 const { t } = useI18n();
@@ -76,6 +77,27 @@ const isScaleOutEnabled = computed(() =>
 );
 const isSessionEnabled = computed(() => Boolean(ov.value?.trading_session?.enabled));
 const isCouncilEnabled = computed(() => ov.value?.council?.enabled !== false);
+const currentOrderMode = computed(() =>
+  String(ov.value?.risk?.order_mode || props.inspector?.risk?.order_mode || 'limit').trim().toLowerCase(),
+);
+const orderModeOptions = computed(() => [
+  { value: 'limit', label: t('admin.agent.orderModeLimit') },
+  { value: 'market', label: t('admin.agent.orderModeMarket') },
+  { value: 'smart', label: t('admin.agent.orderModeSmart') },
+]);
+const orderModeHint = computed(() => {
+  if (currentOrderMode.value === 'smart') return t('admin.agent.orderModeSmartHint');
+  if (currentOrderMode.value === 'market') return t('admin.agent.orderModeMarketHint');
+  return t('admin.agent.orderModeLimitHint');
+});
+const orderModeBusy = computed(() => isBusy('order_mode'));
+
+function handleOrderModeChange(mode: string | number) {
+  if (orderModeBusy.value) return;
+  const next = String(mode || '').trim().toLowerCase();
+  if (!next || next === currentOrderMode.value) return;
+  emit('orderMode', next);
+}
 
 const tradingSystemModules = computed<any[]>(() => {
   const mods = props.inspector?.prompt?.pipelines?.trading_system;
@@ -162,6 +184,21 @@ function isBusy(target: string, itemId?: string): boolean {
           </div>
 
           <div class="ag-toggle-stack">
+            <div class="ag-toggle-item ag-order-mode-item">
+              <div class="ag-toggle-meta">
+                <span class="ag-toggle-name">{{ t('admin.agent.inspectorOrderMode') }}</span>
+                <span class="ag-sum-meta">{{ orderModeHint }}</span>
+              </div>
+              <div class="ag-order-mode-seg" :class="{ 'is-disabled': orderModeBusy }">
+                <BaseSegmented
+                  :modelValue="currentOrderMode"
+                  :options="orderModeOptions"
+                  :label="t('admin.agent.inspectorOrderMode')"
+                  @update:modelValue="handleOrderModeChange"
+                />
+              </div>
+            </div>
+
             <div class="ag-toggle-item">
               <div class="ag-toggle-meta">
                 <span class="ag-toggle-name">{{ t('admin.agent.pauseEntriesLabel') }}</span>
@@ -571,6 +608,17 @@ function isBusy(target: string, itemId?: string): boolean {
   font-size: var(--text-xs);
   font-weight: 500;
   color: var(--ds-color-text-primary);
+}
+.ag-order-mode-item {
+  flex-direction: column;
+  align-items: stretch;
+}
+.ag-order-mode-seg .seg {
+  width: 100%;
+}
+.ag-order-mode-seg.is-disabled {
+  pointer-events: none;
+  opacity: 0.55;
 }
 .ag-kv-list {
   display: grid;
