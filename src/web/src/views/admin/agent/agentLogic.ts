@@ -88,6 +88,9 @@ export interface AgentInsightsPayload {
     cycles_analyzed?: number;
     opened_signals?: number;
     total_slots?: number;
+    wait_count?: number;
+    participation_rate_pct?: number;
+    omitted_decisions_count?: number;
     omitted_rate_pct?: number;
     hours_since_last_trade?: number | null;
   };

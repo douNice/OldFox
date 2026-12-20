@@ -627,6 +627,17 @@ onBeforeUnmount(() => {
               <h2 class="ag-empty-title">{{ t('admin.agent.emptyWelcomeTitle') }}</h2>
               <p class="ag-empty-desc">{{ t('admin.agent.emptyWelcomeDesc') }}</p>
 
+              <div v-if="insightsPayload?.funnel_snapshot" class="ag-funnel-snapshot" :aria-label="t('admin.agent.funnelSnapshotTitle', undefined, { cycles: insightsPayload.funnel_snapshot.cycles_analyzed || 0 })">
+                <div class="ag-insights-head">
+                  <span class="ag-insights-title">{{ t('admin.agent.funnelSnapshotTitle', undefined, { cycles: insightsPayload.funnel_snapshot.cycles_analyzed || 0 }) }}</span>
+                  <span class="badge mono">{{ t('admin.agent.funnelSnapshotParticipation', undefined, { rate: insightsPayload.funnel_snapshot.participation_rate_pct ?? 0 }) }}</span>
+                </div>
+                <div class="ag-funnel-metrics mono">
+                  <span>{{ t('admin.agent.funnelSnapshotSlots', undefined, { total: insightsPayload.funnel_snapshot.total_slots || 0, wait: insightsPayload.funnel_snapshot.wait_count || 0 }) }}</span>
+                  <span>{{ t('admin.agent.funnelSnapshotOmitted', undefined, { count: insightsPayload.funnel_snapshot.omitted_decisions_count || 0, rate: insightsPayload.funnel_snapshot.omitted_rate_pct ?? 0 }) }}</span>
+                </div>
+              </div>
+
               <div v-if="(insightsPayload?.insights || []).length" class="ag-insights-panel" :aria-label="t('admin.agent.insightsTitle')">
                 <div class="ag-insights-head">
                   <span class="ag-insights-title">{{ t('admin.agent.insightsTitle') }}</span>
@@ -957,6 +968,25 @@ onBeforeUnmount(() => {
   font-size: var(--text-xs);
   line-height: var(--leading-body);
   color: var(--ds-color-text-description);
+}
+.ag-funnel-snapshot {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  text-align: left;
+  margin-top: var(--ds-space-2);
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-color-border-subtle);
+  border-radius: var(--r-card);
+  background: var(--ds-color-surface-raised);
+}
+.ag-funnel-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+  color: var(--ds-color-text-description);
+  font-size: var(--text-4xs);
 }
 .ag-insights-panel {
   width: 100%;

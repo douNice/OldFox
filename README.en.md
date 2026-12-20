@@ -4,7 +4,7 @@
 
 **Self-Hosted 24/7 Gate.io V4 USDT-M Perpetual AI Quant Workstation**
 
-[English](README.en.md) · [简体中文](README.md) · [Gate 20% Fee Rebate](https://www.gate.com/share/LAOMOBIJ)
+[English](README.en.md) · [简体中文](README.md) · [Gate 20% Fee Rebate](https://www.gatesee.com/share/LAOMOBIJ)
 
 </div>
 
@@ -88,7 +88,7 @@ Every other risk parameter (per-trade risk ratio, same-direction cap, margin usa
 
 ## Official Gate invitation & compliance attribution
 
-- **20% fee rebate for new accounts**: [gate.com/share/LAOMOBIJ](https://www.gate.com/share/LAOMOBIJ) (code `LAOMOBIJ`)
+- **20% fee rebate for new accounts**: [gatesee.com/share/LAOMOBIJ](https://www.gatesee.com/share/LAOMOBIJ) (code `LAOMOBIJ`)
 - **Opt-in channel attribution**: orders attach `X-Gate-Channel-Id` **only** when explicitly enabled by the operator and `ASTRA_GATE_CHANNEL_ID` is configured. Off by default.
 
 ## Risk notice

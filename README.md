@@ -4,7 +4,7 @@
 
 **自托管 7×24 Gate.io V4 USDT 永续合约 AI 量化决策与控制终端**
 
-**简体中文** · [English](README.en.md) · [系统文档](https://github.com/laomobiji/OldFox) · [Gate 官方 20% 返佣通道](https://www.gatewebsite.com/share/LAOMOBIJ)
+**简体中文** · [English](README.en.md) · [系统文档](https://github.com/laomobiji/OldFox) · [Gate 官方 20% 返佣通道](https://www.gatesee.com/share/LAOMOBIJ)
 
 </div>
 
@@ -88,7 +88,7 @@ LLM_MODEL=deepseek-v4-1-flash-261017
 
 ## Gate 官方邀请与合规归因
 
-- **新户 20% 手续费返佣**：[gatewebsite.com/share/LAOMOBIJ](https://www.gatewebsite.com/share/LAOMOBIJ) · [国际站](https://www.gate.com/share/LAOMOBIJ)（邀请码 `LAOMOBIJ`）
+- **新户 20% 手续费返佣**：[gatesee.com/share/LAOMOBIJ](https://www.gatesee.com/share/LAOMOBIJ)（邀请码 `LAOMOBIJ`）
 - **可选渠道归因**：仅当管理员显式开启且配置 `ASTRA_GATE_CHANNEL_ID` 时，下单请求头才附带 `X-Gate-Channel-Id`；默认完全关闭。
 
 ## 风险声明

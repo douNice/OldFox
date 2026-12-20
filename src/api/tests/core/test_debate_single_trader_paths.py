@@ -3,8 +3,8 @@
 | 状态 | 口径 |
 |---|---|
 | 成功 | `status=ok`；`content`/`reasoning` **去空白**；`model_used` 在无覆盖时回落**当前活跃模型**；`weight` 缺省 1.0；解析事实（requested/registered/fallback/note）**照实带出** |
-| ★ 重试 | **只有**错误含 504/502/timeout **且** `timeout > 35` 才退避 1.5s 重试**一次**：强度 `high→medium`、剩余预算收紧为 `max(20, timeout-20)`、且**允许回落**（保住席位优先）|
-| ★ 降级 | 重试仍失败 ⇒ `status=error`、内容写明「异常/超时降级」、`latency_ms=0`，且 **`weight=0.0`** —— **降级的席位不得参与表决权重** |
+| ★ 重试 | 统一由 LLM 调用链按总预算负责；席位层不再额外手工重试，避免二次突破委员会 deadline |
+| ★ 降级 | 调用链失败 ⇒ `status=error`、内容写明「异常/超时降级」、`latency_ms=0`，且 **`weight=0.0`** —— **降级的席位不得参与表决权重** |
 
 ★ 那条 `weight=0.0` 是本刀最要紧的一条：委员会里一个**没答出来的席位**若仍按 1.0 计权，
 会让「沉默」变成「赞成」。
@@ -76,35 +76,22 @@ class SeatOutcomeTest(unittest.TestCase):
         out = self._call([("x", None, {}, 1.0)], timeout=20.0)
         self.assertEqual(out["reasoning"], "")
 
-    def test_short_timeout_is_not_retried(self):
-        """★ `timeout <= 35` 时不重试 —— 短预算不值得翻倍消耗。"""
-        out = self._call([RuntimeError("504 gateway timeout")], timeout=20.0)
-        self.assertEqual(len(self.calls), 1, "只调用一次")
+    def test_gateway_errors_are_not_retried_by_the_seat(self):
+        """席位层不再手工重试，统一调用链负责预算内重试。"""
+        out = self._call([RuntimeError("504 gateway timeout")], timeout=60.0)
+        self.assertEqual(len(self.calls), 1, "席位只发起一次调用")
         self.assertEqual(out["status"], "error")
         self.assertFalse(self.sleep_mock.called)
 
     def test_non_gateway_errors_are_not_retried(self):
         out = self._call([RuntimeError("400 bad request")], timeout=60.0)
-        self.assertEqual(len(self.calls), 1, "非 502/504/timeout ⇒ 不重试")
+        self.assertEqual(len(self.calls), 1, "席位层不手工重试")
         self.assertIn("400 bad request", out["content"])
 
-    def test_long_timeout_gateway_error_retries_once_with_lower_effort(self):
-        """★ 退避重试的**全部参数**都要对：降强度、收紧预算、允许回落。"""
-        out = self._call([RuntimeError("502 bad gateway"), ("重试正文", "", {}, 3.0)],
-                         timeout=60.0)
-        self.assertEqual(out["status"], "ok")
-        self.assertEqual(out["content"], "重试正文")
-        self.assertEqual(len(self.calls), 2)
-        retry = self.calls[1]
-        self.assertEqual(retry["reasoning_effort"], "medium", "high ⇒ 降为 medium")
-        self.assertEqual(retry["timeout"], 40.0, "剩余预算 = timeout - 20")
-        self.assertTrue(retry["allow_fallback"], "重试允许回落（保住席位优先）")
-        self.assertTrue(self.sleep_mock.called, "先退避")
-
-    def test_medium_effort_is_not_downgraded_further(self):
-        out = self._call([RuntimeError("504"), ("ok", "", {}, 1.0)], timeout=60.0,
-                         resolved={**_resolved(), "effort": "medium"})
-        self.assertEqual(self.calls[1]["reasoning_effort"], "medium", "非 high 保持原强度")
+    def test_retry_failure_is_not_replaced_by_a_manual_second_call(self):
+        out = self._call([RuntimeError("首次失败: 504")], timeout=60.0)
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn("首次失败", out["content"])
 
     def test_degraded_seat_has_zero_weight(self):
         """★ **降级的席位权重为 0**：没答出来的席位不得让「沉默」变成「赞成」。"""
@@ -121,14 +108,6 @@ class SeatOutcomeTest(unittest.TestCase):
                          "**没有**覆盖时才回落为 unknown")
         self.assertIn("降级", out["content"])
         self.assertIn("boom", out["content"], "错误信息带出，便于面板/日志定位")
-
-    def test_retry_failure_reports_the_retry_error(self):
-        """⚠️ **实测边界（列待议）**：重试也失败时，上报的是**重试的**那个错误，
-        原始错误被覆盖 —— 排查时可能丢掉第一次失败的线索。本刀只钉现状。"""
-        out = self._call([RuntimeError("首次失败: 504"), RuntimeError("重试失败: 504")],
-                         timeout=60.0)
-        self.assertIn("重试失败", out["content"])
-        self.assertNotIn("首次失败", out["content"], "原始错误被覆盖（现状，列待议）")
 
 
 if __name__ == "__main__":

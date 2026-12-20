@@ -52,13 +52,13 @@ class JobsTableTests(unittest.TestCase):
     def test_jobs_table_covers_the_six_documented_tasks(self):
         self.assertEqual(set(SC.JOBS), {"trader", "factor_library", "news",
                                         "daily_briefing", "self_improvement",
-                                        "nightly_backup"})
+                                        "nightly_backup", "daily_system_issues"})
 
     def test_periodic_and_daily_jobs_are_distinguished_by_their_interval(self):
         self.assertEqual(SC.JOBS["trader"][1], 15 * 60)
         self.assertEqual(SC.JOBS["factor_library"][1], 60)
         self.assertEqual(SC.JOBS["news"][1], 10 * 60)
-        for daily in ("daily_briefing", "self_improvement", "nightly_backup"):
+        for daily in ("daily_briefing", "self_improvement", "nightly_backup", "daily_system_issues"):
             with self.subTest(job=daily):
                 self.assertIsNone(SC.JOBS[daily][1], "到点型任务没有周期间隔")
 
@@ -237,7 +237,7 @@ class MainLoopTests(_Base):
         with self.assertRaises(_LoopDone):
             SC.main()
 
-    def test_first_iteration_runs_every_job_including_the_daily_three(self):
+    def test_first_iteration_runs_every_job_including_daily_system_summary(self):
         self._run_one_iteration()
         self.assertEqual(set(self.runs),
                          {"trader", "factor_library", "news", "daily_briefing",
@@ -272,6 +272,13 @@ class MainLoopTests(_Base):
         self.assertIn("daily_briefing", self.runs)
         self.assertNotIn("self_improvement", self.runs)
         self.assertNotIn("nightly_backup", self.runs)
+
+    def test_midnight_runs_the_daily_system_issue_summary(self):
+        self.fixed = datetime(2026, 9, 22, 0, 0, 0, tzinfo=_BJ)
+        SC.datetime.now.return_value = self.fixed
+        self.schedule = {"briefing_times": [], "self_improvement_time": "20:00", "backup_time": "02:00"}
+        self._run_one_iteration()
+        self.assertIn("daily_system_issues", self.runs)
 
     def test_second_iteration_skips_jobs_that_are_not_due_yet(self):
         """第二圈的所有 last_* 都是刚刚记录的时刻 ⇒ 到点型任务不应重复触发。"""

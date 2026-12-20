@@ -72,8 +72,8 @@ class Settings:
     okx_invite_url_global: str = ""
     binance_invite_url: str = ""
     binance_invite_url_global: str = ""
-    gate_invite_url: str = "https://www.gatewebsite.com/share/LAOMOBIJ"
-    gate_invite_url_global: str = "https://www.gate.com/share/LAOMOBIJ"
+    gate_invite_url: str = "https://www.gatesee.com/share/LAOMOBIJ"
+    gate_invite_url_global: str = "https://www.gatesee.com/share/LAOMOBIJ"
     bitget_invite_url: str = ""
     bitget_invite_url_global: str = ""
 
@@ -138,8 +138,8 @@ def refresh_settings() -> Settings:
     settings.okx_invite_url_global = ""
     settings.binance_invite_url = ""
     settings.binance_invite_url_global = ""
-    settings.gate_invite_url = os.getenv("GATE_INVITE_URL", "https://www.gatewebsite.com/share/LAOMOBIJ")
-    settings.gate_invite_url_global = os.getenv("GATE_INVITE_URL_GLOBAL", "https://www.gate.com/share/LAOMOBIJ")
+    settings.gate_invite_url = os.getenv("GATE_INVITE_URL", "https://www.gatesee.com/share/LAOMOBIJ")
+    settings.gate_invite_url_global = os.getenv("GATE_INVITE_URL_GLOBAL", "https://www.gatesee.com/share/LAOMOBIJ")
     settings.bitget_invite_url = os.getenv(
         "BITGET_INVITE_URL",
         "https://www.bitget.ninja/zh-CN/referral/register?clacCode=DY6CJDUY&from=%2Fzh-CN%2Factivity%2Freferral-all-program&source=events&utmSource=PremierInviter",

@@ -493,6 +493,21 @@ class ExecuteLlmRequestTests(unittest.TestCase):
                           attempt=_attempt)
         self.assertEqual(attempts["n"], 3)
 
+    def test_max_total_wait_caps_retry_chain_and_attempt_timeout(self):
+        seen_timeouts = []
+        ticks = iter([0.0, 0.0, 1.0, 1.0, 5.0])
+
+        def _attempt(_cand, _messages, _temperature, _response_format, cand_timeout):
+            seen_timeouts.append(cand_timeout)
+            raise _LLMTransientError("503", fail_over_now=False)
+
+        with patch.object(call.time, "perf_counter", lambda: next(ticks, 5.0)), \
+             patch.object(call.time, "sleep", lambda _s: None):
+            with self.assertRaises(RuntimeError):
+                self._run(runtime={"model": "m1", "request_attempts": 5},
+                          attempt=_attempt, timeout=30.0, max_total_wait=5.0)
+        self.assertEqual(seen_timeouts, [5.0, 4.0], "每次尝试使用剩余总预算，不能超过 max_total_wait")
+
     def test_a_slow_failure_fails_over_immediately(self):
         # 第 310/311 行 —— 504/超时等慢故障在链上有下一棒时立即回退
         seen = []
@@ -503,8 +518,9 @@ class ExecuteLlmRequestTests(unittest.TestCase):
                 raise _LLMTransientError("504", fail_over_now=True)
             return ("ok", "", {}, 1)
         rt = {"model": "m1", "fallback_model_ids": ["m2"], "request_attempts": 5}
-        self._run(runtime=rt, resolve=lambda i: {"model": i, "base_url": "https://b/v1"},
-                  attempt=_attempt)
+        with patch.object(call, "is_model_circuit_open", return_value=False):
+            self._run(runtime=rt, resolve=lambda i: {"model": i, "base_url": "https://b/v1"},
+                      attempt=_attempt)
         self.assertEqual(seen, ["m1", "m2"], "慢故障应立即回退，不在主模型上重试")
 
     def test_the_last_model_still_retries_a_slow_failure(self):
@@ -542,7 +558,8 @@ class ExecuteLlmRequestTests(unittest.TestCase):
             raise _LLMTransientError("503", fail_over_now=False)
         with patch.object(call.time, "perf_counter", lambda: next(ticks, 1000.0)), \
              patch.object(call.time, "sleep", lambda _s: None), \
-             patch.object(call, "FAILOVER_MAX_TOTAL_WAIT", 10.0):
+             patch.object(call, "FAILOVER_MAX_TOTAL_WAIT", 10.0), \
+             patch.object(call, "is_model_circuit_open", return_value=False):
             with self.assertRaises(RuntimeError):
                 self._run(runtime={"model": "m1", "request_attempts": 5},
                           attempt=_attempt)

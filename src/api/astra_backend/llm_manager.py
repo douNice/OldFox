@@ -196,10 +196,14 @@ def execute_llm_request(
     *,
     use_cache: bool = False,
     cache_ttl: float = 0.0,
+    max_total_wait: Optional[float] = None,
 ) -> Tuple[str, str, Dict[str, Any], int]:
+    core_kwargs = {}
     if use_cache:
-        return _core_execute_llm_request(get_active_llm_runtime, resolve_model_runtime, record_failover_event, messages, model, base_url, api_key, api_format, reasoning_effort, temperature, response_format, timeout, allow_fallback, use_cache=use_cache, cache_ttl=cache_ttl)
-    return _core_execute_llm_request(get_active_llm_runtime, resolve_model_runtime, record_failover_event, messages, model, base_url, api_key, api_format, reasoning_effort, temperature, response_format, timeout, allow_fallback)
+        core_kwargs.update(use_cache=use_cache, cache_ttl=cache_ttl)
+    if max_total_wait is not None:
+        core_kwargs["max_total_wait"] = max_total_wait
+    return _core_execute_llm_request(get_active_llm_runtime, resolve_model_runtime, record_failover_event, messages, model, base_url, api_key, api_format, reasoning_effort, temperature, response_format, timeout, allow_fallback, **core_kwargs)
 
 
 def _lookup_api_path(base_url: str, model_id: str) -> str:

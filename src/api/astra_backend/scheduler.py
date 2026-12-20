@@ -56,6 +56,7 @@ JOBS = {
     "daily_briefing": ("daily_summary_and_backup.py", None),
     "self_improvement": ("self_improvement_engine.py", None),
     "nightly_backup": ("nightly_backup_and_clean.py", None),
+    "daily_system_issues": ("daily_system_issue_summary.py", None),
 }
 
 
@@ -124,6 +125,9 @@ def main() -> None:
             if due_daily(now, schedule.get("backup_time", "02:00"), last["nightly_backup"]):
                 run_script("nightly_backup")
                 last["nightly_backup"] = now
+            if due_daily(now, "00:00", last["daily_system_issues"]):
+                run_script("daily_system_issues")
+                last["daily_system_issues"] = now
             time.sleep(5)
     finally:
         if lock_guard is not None:

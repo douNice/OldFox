@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from typing import Any, Dict, List, Optional
 
 from astra_backend.strategy_workbench import ONLINE_STRATEGY_MODE, require_online_strategy
@@ -336,7 +337,9 @@ def dispatch_llm_and_persist_decisions(*,
             council_enabled = False
 
         council_status = {"ran": False, "reason": "未启用（后台投委会开关关闭）"}
+        council_deadline = None
         if council_enabled:
+            council_deadline = time.monotonic() + max(1.0, float(c_cfg.get("timeout_seconds", 240.0)))
             council_status = {"ran": False, "reason": "辩论未返回"}
             print("[AI Brain Council] 🏛️ 多模型委员会已开启，正在启动各专家参谋现场辩论与首席仲裁...")
             try:
@@ -353,7 +356,10 @@ def dispatch_llm_and_persist_decisions(*,
                 if brain_output is not None:
                     content = json.dumps(brain_output, ensure_ascii=False)
                     brain_output, errors = validate_plan(brain_output)
-                    if errors and execute_llm_request:
+                    if errors and execute_llm_request and council_deadline is not None:
+                        remaining_council = council_deadline - time.monotonic()
+                        if remaining_council <= 1.0:
+                            raise TimeoutError("Council budget exhausted before PortfolioPlanV2 repair")
                         # CIO 漏填 playbook 等结构化校验失败时先做一次定向修复重推，
                         # 修复仍不通过再降级到单模型，避免整场委员会评审作废。
                         print(f"[AI Brain Council] PortfolioPlanV2 结构修复重推 (errors={len(errors)})")
@@ -374,7 +380,8 @@ def dispatch_llm_and_persist_decisions(*,
                                     "type": "json_schema",
                                     "json_schema": {"name": "portfolio_plan_v2", "strict": False, "schema": schema_v2},
                                 },
-                                timeout=thinking_timeout,
+                                timeout=remaining_council,
+                                max_total_wait=remaining_council,
                                 **({"allow_fallback": False} if strategy else {}),
                             )
                             repaired = _parse_brain_json(repaired_raw, json_mod=json, repair_fn=repair_json_object)
@@ -407,6 +414,11 @@ def dispatch_llm_and_persist_decisions(*,
                 brain_output = None
 
         if brain_output is None:
+            if council_deadline is not None:
+                remaining_council = council_deadline - time.monotonic()
+                if remaining_council <= 1.0:
+                    raise TimeoutError("Council budget exhausted; skipping single-model fallback")
+                thinking_timeout = min(float(thinking_timeout), remaining_council)
             print(f"[AI Brain Batch] 🚀 正在发起单次全市场大模型宏观决策推演 ({model_name} / {api_format} / 思考上限 {thinking_timeout:.0f}s)...")
             req_response_format = {
                 "type": "json_schema",
@@ -458,6 +470,11 @@ def dispatch_llm_and_persist_decisions(*,
                 errors = [str(parse_error)]
 
             if errors and execute_llm_request:
+                if council_deadline is not None:
+                    remaining_council = council_deadline - time.monotonic()
+                    if remaining_council <= 1.0:
+                        raise TimeoutError("Council budget exhausted before fallback repair")
+                    thinking_timeout = min(float(thinking_timeout), remaining_council)
                 repair_user_prompt = build_repair_fn(errors, content)
                 print(f"[AI Brain Batch] PortfolioPlanV2 结构修复重推 (errors={len(errors)})")
                 content, _, retry_usage, _ = execute_llm_request(
@@ -473,6 +490,7 @@ def dispatch_llm_and_persist_decisions(*,
                     temperature=0.1,
                     response_format=req_response_format,
                     timeout=thinking_timeout,
+                    max_total_wait=thinking_timeout if council_deadline is not None else None,
                     **({"allow_fallback": False} if strategy else {}),
                 )
                 retry_raw = {"usage": retry_usage} if isinstance(retry_usage, dict) else {}

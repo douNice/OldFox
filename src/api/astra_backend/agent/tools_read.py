@@ -829,10 +829,16 @@ def _tool_diagnose_order_funnel(args: Dict[str, Any]) -> Dict[str, Any]:
                 cancel_samples.append(_redact_text(ln))
 
     omitted_rate = round((omitted_count / total_slots) * 100.0, 2) if total_slots > 0 else 0.0
+    opened_signals = int(action_counts.get("BUY_LONG") or 0) + int(action_counts.get("SELL_SHORT") or 0)
+    participation_rate = round((opened_signals / total_slots) * 100.0, 2) if total_slots > 0 else 0.0
+    wait_count = int(action_counts.get("WAIT") or 0)
     return {
         "cycles_analyzed": len(history),
         "total_decision_slots": total_slots,
         "action_counts": dict(action_counts),
+        "opened_signals": opened_signals,
+        "wait_count": wait_count,
+        "participation_rate_pct": participation_rate,
         "adopted_role_counts": dict(adopted_role_counts),
         "advisor_quote_counts": dict(advisor_quote_counts),
         "omitted_decisions_count": omitted_count,
@@ -1080,7 +1086,7 @@ def build_proactive_insights() -> Dict[str, Any]:
 
     total_slots = int(funnel_res.get("total_decision_slots") or 0)
     action_counts = funnel_res.get("action_counts") or {}
-    opened_signals = int(action_counts.get("BUY_LONG") or 0) + int(action_counts.get("SELL_SHORT") or 0)
+    opened_signals = int(funnel_res.get("opened_signals") or 0)
     omitted_pct = float(funnel_res.get("omitted_rate_pct") or 0.0)
 
     if omitted_pct >= 10.0 and total_slots > 0:
@@ -1102,8 +1108,8 @@ def build_proactive_insights() -> Dict[str, Any]:
             "severity": "warning",
             "category": "funnel",
             "title": "近期决策漏斗零开仓信号",
-            "detail": f"{hrs_txt}最近 {funnel_res.get('cycles_analyzed', 0)} 轮共 {total_slots} 个决策槽位全部输出 WAIT。",
-            "metric": f"0/{total_slots} entries",
+            "detail": f"{hrs_txt}最近 {funnel_res.get('cycles_analyzed', 0)} 轮共 {total_slots} 个决策槽位，其中 {funnel_res.get('omitted_decisions_count', 0)} 个为漏答兜底 WAIT，其余为模型主动观望。",
+            "metric": f"0/{total_slots} entries · {funnel_res.get('omitted_rate_pct', 0):g}% omitted",
             "suggested_prompt": "系统近期很难开单，请诊断开单漏斗与取消原因，并帮我优化为高频活跃策略配置",
         })
 
@@ -1142,6 +1148,9 @@ def build_proactive_insights() -> Dict[str, Any]:
             "cycles_analyzed": funnel_res.get("cycles_analyzed", 0),
             "opened_signals": opened_signals,
             "total_slots": total_slots,
+            "wait_count": funnel_res.get("wait_count", 0),
+            "participation_rate_pct": funnel_res.get("participation_rate_pct", 0.0),
+            "omitted_decisions_count": funnel_res.get("omitted_decisions_count", 0),
             "omitted_rate_pct": omitted_pct,
             "hours_since_last_trade": funnel_res.get("hours_since_last_trade"),
         },

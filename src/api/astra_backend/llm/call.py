@@ -213,6 +213,7 @@ def execute_llm_request(get_active_runtime: Callable[[], Dict[str, Any]], resolv
     *,
     use_cache: bool = False,
     cache_ttl: float = 0.0,
+    max_total_wait: Optional[float] = None,
 ) -> Tuple[str, str, Dict[str, Any], int]:
     """Unified resilient executor for LLM calls across all 3 protocols.
 
@@ -280,6 +281,16 @@ def execute_llm_request(get_active_runtime: Callable[[], Dict[str, Any]], resolv
     last_error: Optional[BaseException] = None
     last_timed_out = False
     deadline_hit = False
+    total_wait_limit = FAILOVER_MAX_TOTAL_WAIT
+    if max_total_wait is not None:
+        try:
+            total_wait_limit = min(total_wait_limit, max(0.0, float(max_total_wait)))
+        except (TypeError, ValueError):
+            total_wait_limit = 0.0
+    call_deadline = call_started + total_wait_limit
+
+    def _remaining_total_wait() -> float:
+        return call_deadline - time.perf_counter()
 
     # 运行态熔断过滤：若链路中存在非熔断模型则跳过正在熔断的候选；若全链熔断则保底仍尝试主模型
     healthy_candidates = [c for c in candidates if not is_model_circuit_open(str(c.get("id") or c.get("model") or ""))]
@@ -289,15 +300,18 @@ def execute_llm_request(get_active_runtime: Callable[[], Dict[str, Any]], resolv
         cand_id = str(cand.get("id") or cand.get("model") or "")
         cand_timeout = effective_timeout if cand_idx == 0 else float(cand.get("thinking_timeout") or effective_timeout)
         for attempt in range(attempts):
-            if (time.perf_counter() - call_started) > FAILOVER_MAX_TOTAL_WAIT:
+            remaining_wait = _remaining_total_wait()
+            if remaining_wait <= 0:
                 deadline_hit = True
                 break
             if attempt > 0:
                 backoff_s = min(8.0, (2.0 ** attempt) * (0.8 + 0.4 * random.random()))
-                time.sleep(backoff_s)
-                if (time.perf_counter() - call_started) > FAILOVER_MAX_TOTAL_WAIT:
+                time.sleep(min(backoff_s, remaining_wait) if max_total_wait is not None else backoff_s)
+                remaining_wait = _remaining_total_wait()
+                if remaining_wait <= 0:
                     deadline_hit = True
                     break
+            cand_timeout = min(cand_timeout, remaining_wait)
             try:
                 content, reasoning, usage, latency = _attempt_llm_call(
                     cand, messages, temperature, response_format, cand_timeout
