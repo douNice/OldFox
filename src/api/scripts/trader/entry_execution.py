@@ -1055,7 +1055,7 @@ def execute_entry_scan(*,
                                 is_long=True, is_scale_in=True, name=f["name"],
                                 margin_usdt=_exe_margin, leverage=ai_lever,
                                 px=limit_px, order_ref=order_ref, tp_px=tp_px, sl_px=sl_px))
-                            if notify_trade_open:
+                            if notify_trade_open and float((_venue_ctx or {}).get("venue_filled_sz") or 0.0) > 0:
                                 notify_trade_open(
                                     **trade_open_kwargs(
                                         is_long=True, is_scale_in=True, name=f["name"],
@@ -1074,7 +1074,7 @@ def execute_entry_scan(*,
                             pending_inst_ids.add(inst_id)
                             reserved_slot_count += 1
                             reserved_long_count += 1
-                            if notify_trade_open:
+                            if notify_trade_open and float((_venue_ctx or {}).get("venue_filled_sz") or 0.0) > 0:
                                 notify_trade_open(
                                     **trade_open_kwargs(
                                         is_long=True, is_scale_in=False, name=f["name"],
@@ -1244,7 +1244,7 @@ def execute_entry_scan(*,
                                 is_long=False, is_scale_in=True, name=f["name"],
                                 margin_usdt=_exe_margin, leverage=ai_lever,
                                 px=limit_px, order_ref=order_ref, tp_px=tp_px, sl_px=sl_px))
-                            if notify_trade_open:
+                            if notify_trade_open and float((_venue_ctx or {}).get("venue_filled_sz") or 0.0) > 0:
                                 notify_trade_open(
                                     **trade_open_kwargs(
                                         is_long=False, is_scale_in=True, name=f["name"],
@@ -1263,7 +1263,7 @@ def execute_entry_scan(*,
                             pending_inst_ids.add(inst_id)
                             reserved_slot_count += 1
                             reserved_short_count += 1
-                            if notify_trade_open:
+                            if notify_trade_open and float((_venue_ctx or {}).get("venue_filled_sz") or 0.0) > 0:
                                 notify_trade_open(
                                     **trade_open_kwargs(
                                         is_long=False, is_scale_in=False, name=f["name"],

@@ -47,6 +47,7 @@ class Harness:
         self.entries_blocked = False
         self.pyramiding = (False, "no")
         self.submit_ok = True
+        self.filled_sz = 0.0
         self.notified = []
         self.messages = []
         self.intents = []
@@ -67,7 +68,7 @@ class Harness:
             MAX_SCALE_IN_COUNT=2, MIN_ENTRY_CONFIDENCE=self.entry_conf_gate,
             MIN_LEVERAGE=1, MIN_SCALE_IN_CONFIDENCE=70, MIN_SCALE_IN_PROFIT_RATIO=0.002,
             build_order_intent=lambda **k: (self.intents.append(k),
-                                            ("buy", "long", {"ctx": True}))[1],
+                                            ("buy", "long", {"ctx": True, "venue_filled_sz": self.filled_sz}))[1],
             clamp_ai_leverage=lambda lever, **k: (self.clamp_calls.append((lever, k)),
                                                   self.clamp_returns)[1],
             entry_action_message=lambda **k: (self.messages.append(("ok", k)), "entry ✓")[1],
@@ -225,7 +226,7 @@ class EntryAcceptedTest(unittest.TestCase):
                                        "summary_reason": "理由"}}}
         return h
 
-    def test_initial_long_entry_submits_and_consumes_a_slot(self):
+    def test_initial_long_limit_submission_does_not_notify_before_fill(self):
         h = self._brain()
         h.run()
         self.assertEqual(len(h.submitted), 1, "达成条件就应当提交一笔保护限价单")
@@ -234,8 +235,14 @@ class EntryAcceptedTest(unittest.TestCase):
         self.assertIn("venue_ctx", kwargs, "AI 信号入口单必须带决策面上下文")
         self.assertTrue(h.intents, "必须装配下单意图")
         self.assertEqual(h.messages[0][0], "ok")
-        self.assertEqual(len(h.notified), 1, "开仓成功要通知")
+        self.assertEqual(h.notified, [], "挂单已受理但未成交，不发送开仓通知")
         self.assertTrue(h.pyramiding == (False, "no") or True)
+
+    def test_filled_entry_submission_sends_open_notification(self):
+        h = self._brain()
+        h.filled_sz = 0.2
+        h.run()
+        self.assertEqual(len(h.notified), 1, "明确有成交量时发送开仓通知")
 
     def test_macro_counter_entry_uses_the_same_risk_budget_in_demo_and_live(self):
         settings = {"ASTRA_MACRO_COUNTER_FILTER": "1", "ASTRA_MACRO_COUNTER_MIN_CONFIDENCE": "72"}
@@ -262,6 +269,7 @@ class EntryAcceptedTest(unittest.TestCase):
     def test_notification_carries_the_clamped_leverage_not_a_hardcoded_three(self):
         """审计 D：曾恒写 3 —— 5x 仓实开也只通知「3x 杠杆」（票圈谎报）。"""
         h = self._brain(lever=5)
+        h.filled_sz = 0.2
         h.clamp_returns = (5.0, False)
         h.run()
         self.assertEqual(h.notified[0]["leverage"], 5,
@@ -288,6 +296,7 @@ class EntryAcceptedTest(unittest.TestCase):
         tr = {f"{INST}_long": {"scale_count": 0, "trailingStopPx": 96000.0}}
         h.pyramiding = (True, True)
         h.trackers = tr            # harness 支持传入同一份 trackers（加仓要写回它）
+        h.filled_sz = 0.2
         h.run()
         self.assertEqual(tr[f"{INST}_long"]["scale_count"], 1, "加仓成功要把次数写回跟踪器")
         self.assertTrue(h.notified, "加仓也要通知（与首开区分）")
@@ -321,6 +330,12 @@ class ShortSideTest(unittest.TestCase):
         h = self._brain()
         h.run()
         self.assertEqual(len(h.submitted), 1, "空头首开同样要提交保护限价单")
+        self.assertEqual(h.notified, [], "空头限价挂单未成交时不通知")
+
+    def test_filled_short_entry_sends_notification(self):
+        h = self._brain()
+        h.filled_sz = 0.2
+        h.run()
         self.assertEqual(len(h.notified), 1)
         self.assertEqual(h.notified[0]["leverage"], 5, "空头通知的杠杆也要是夹取后的真实值")
 
@@ -351,6 +366,7 @@ class ShortSideTest(unittest.TestCase):
         tr = {f"{INST}_short": {"scale_count": 0, "trailingStopPx": 104000.0}}
         h.pyramiding = (True, True)
         h.trackers = tr
+        h.filled_sz = 0.2
         h.run()
         self.assertEqual(tr[f"{INST}_short"]["scale_count"], 1)
         self.assertTrue(h.notified)
@@ -433,7 +449,7 @@ class SubmittedBracketTest(unittest.TestCase):
         backend = Path(__file__).resolve().parents[2]
         src = (backend / "scripts" / "trader" / "order_submit.py").read_text(encoding="utf-8")
         written = set(re.findall(r"venue_ctx\[\"([a-z_]+)\"\]", src))
-        self.assertEqual(written, {"submitted_px", "submitted_tp", "submitted_sl", "observed_order_type"},
+        self.assertEqual(written, {"submitted_px", "submitted_tp", "submitted_sl", "observed_order_type", "venue_filled_sz"},
                          "下单回写字段必须与通知和执行审计读者一致")
         # 三价和实际尝试的订单类型由 entry_execution 直接读。
         entry_src = (backend / "scripts" / "trader" / "entry_execution.py").read_text(

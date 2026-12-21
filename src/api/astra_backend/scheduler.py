@@ -5,6 +5,7 @@ which preserves each script's file lock and fail-closed behavior.
 """
 from __future__ import annotations
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -60,13 +61,42 @@ JOBS = {
 }
 
 
-def run_script(name: str) -> None:
+def run_script(name: str, extra_env: dict[str, str] | None = None) -> None:
     script = SCRIPTS / JOBS[name][0]
-    result = subprocess.run([sys.executable, str(script)], cwd=ROOT, text=True, capture_output=True, timeout=600)
+    env = {**os.environ, **extra_env} if extra_env else None
+    result = subprocess.run([sys.executable, str(script)], cwd=ROOT, text=True, capture_output=True, timeout=600, env=env)
+    label = f"{name}[{extra_env['ASTRA_ACCOUNT_ID']}]" if extra_env and extra_env.get("ASTRA_ACCOUNT_ID") else name
     if result.returncode:
-        logger.error("job=%s rc=%s stderr=%s", name, result.returncode, result.stderr[-1000:])
+        logger.error("job=%s rc=%s stderr=%s", label, result.returncode, result.stderr[-1000:])
     else:
-        logger.info("job=%s completed stdout=%s", name, result.stdout[-500:])
+        logger.info("job=%s completed stdout=%s", label, result.stdout[-500:])
+
+
+def run_traders() -> None:
+    """每个启用的交易账户一个独立进程：独立数据目录、独立凭证、独立锁。
+
+    无启用账户时回退为单进程（主数据目录 + 主凭证），保持原有部署行为。
+    """
+    try:
+        from astra_backend.trading_accounts import account_data_dir, list_accounts, runtime_overrides
+    except Exception as exc:  # pragma: no cover - 导入失败不应阻断传统单账户
+        logger.error("trading_accounts unavailable: %s", exc)
+        run_script("trader")
+        return
+    active = [a for a in list_accounts() if a.get("enabled") and a.get("has_credentials")]
+    if not active:
+        run_script("trader")
+        return
+    for account in active:
+        account_id = str(account["id"])
+        overrides = runtime_overrides(account_id)
+        if not overrides:
+            continue
+        run_script("trader", {
+            "ASTRA_ACCOUNT_ID": account_id,
+            "ASTRA_DATA_DIR": str(account_data_dir(account_id)),
+            "ASTRA_EDITION": str(overrides["venue"]).upper(),
+        })
 
 
 def due_daily(now: datetime, schedule_time: str, last_run: datetime | None) -> bool:
@@ -106,7 +136,7 @@ def main() -> None:
             now = datetime.now(tz).replace(second=0, microsecond=0)
             current = datetime.now(tz)
             if not last["trader"] or (current - last["trader"]).total_seconds() >= 15 * 60:
-                run_script("trader")
+                run_traders()
                 last["trader"] = datetime.now(tz)
             if not last["factor_library"] or (current - last["factor_library"]).total_seconds() >= 60:
                 run_script("factor_library")

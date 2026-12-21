@@ -10,6 +10,7 @@ from .dashboard import router as dashboard_router
 from .plaza import router as plaza_router
 from .agent import router as agent_router
 from .control_plane import router as control_plane_router
+from .trading_accounts import router as trading_accounts_router
 
 __all__ = [
     "auth_router",
@@ -23,4 +24,5 @@ __all__ = [
     "plaza_router",
     "agent_router",
     "control_plane_router",
+    "trading_accounts_router",
 ]

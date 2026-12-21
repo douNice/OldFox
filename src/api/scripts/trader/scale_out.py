@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import math
+import os
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -325,7 +326,8 @@ def execute_scale_out_if_eligible(
 
 
 #: 分批止盈事件流水文件路径（模块级常量，支持测试隔离替换）。
-SCALE_OUT_EVENTS_FILE = Path(__file__).resolve().parents[2] / "data" / "scale_out_events.jsonl"
+#: 多账户进程带 ASTRA_DATA_DIR 时落到账户独立数据目录。
+SCALE_OUT_EVENTS_FILE = Path(os.environ.get("ASTRA_DATA_DIR") or Path(__file__).resolve().parents[2] / "data") / "scale_out_events.jsonl"
 #: 生产落点快照（**不随 patch 变化**）：测试防御要拿它比对，否则"patch 到临时目录"
 #: 会被自己判成"仍在写生产"而拒绝。
 _PRODUCTION_EVENTS_FILE = SCALE_OUT_EVENTS_FILE

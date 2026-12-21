@@ -47,6 +47,7 @@ from astra_backend.routers import (
     dashboard_router,
     agent_router,
     control_plane_router,
+    trading_accounts_router,
 )
 from astra_backend.routers.system import (
     runtime_overview,
@@ -294,6 +295,7 @@ app.include_router(gateway_router)
 app.include_router(agent_router)
 app.include_router(control_plane_router)
 app.include_router(dashboard_router)
+app.include_router(trading_accounts_router)
 
 # 静态资源与 SPA 壳挂载
 from astra_backend.web_shell import mount_static_assets  # noqa: E402

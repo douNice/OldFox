@@ -5,7 +5,8 @@ import json
 import datetime
 
 WORKSPACE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(WORKSPACE_DIR, "data")
+#: 多账户进程由调度器注入 ASTRA_DATA_DIR：台账各自落在账户数据目录，互不串账。
+DATA_DIR = os.environ.get("ASTRA_DATA_DIR") or os.path.join(WORKSPACE_DIR, "data")
 #: 库路径。可选环境覆盖 `ASTRA_QUANT_DB`：生产**从不设置**它 ⇒ 行为逐位不变；
 #: 测试会话把它指向临时目录即可覆盖**两种拼写**（`scripts.db_manager` 与
 #: 顶层 `db_manager` 是两个模块实例——`ai_factor_trader` 走的是 `from db_manager import`，

@@ -727,6 +727,8 @@ def submit_protected_limit_order(inst_id: str, side: str, pos_side: str, size: f
             except Exception as exc:
                 status, detail = "unverified", f"保护核验异常: {exc}"
         ctx.update(protection_status=status, protection_detail=detail)
+    if isinstance(venue_ctx, dict):
+        venue_ctx["venue_filled_sz"] = filled
     if trace_store is not None and cl_ord_id:
         try:
             final_state = "filled" if filled > 0 else ("live" if ord_type in ("limit", "post_only") else "accepted")

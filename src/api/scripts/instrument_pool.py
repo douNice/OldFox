@@ -16,7 +16,7 @@ except ImportError:  # scripts/ 在 sys.path
 
 ROOT = Path(__file__).resolve().parents[1]
 # 路径必须保持为模块级 UPPERCASE 常量，以便测试沙箱 isolate_config 统一重定向
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.environ.get("ASTRA_DATA_DIR") or ROOT / "data")
 POOL_FILE = DATA_DIR / "instrument_pool.json"
 TRADING_STATE_FILE = DATA_DIR / "trading_state.json"
 FACTOR_LIBRARY_FILE = DATA_DIR / "factor_library_snapshot.json"

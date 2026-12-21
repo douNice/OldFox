@@ -211,7 +211,9 @@ from risk_constants import (
 )
 
 WORKSPACE_DIR = str(_PROJECT_ROOT)
-DATA_DIR = os.path.join(WORKSPACE_DIR, "data")
+# 多账户：调度器为每个账户拉起的进程带 ASTRA_DATA_DIR 指向账户独立目录，
+# 持仓追踪、挂单意图、冷却、熔断与锁文件因此天然按账户隔离。
+DATA_DIR = os.environ.get("ASTRA_DATA_DIR") or os.path.join(WORKSPACE_DIR, "data")
 LOGS_DIR = os.path.join(WORKSPACE_DIR, "logs")
 
 LEDGER_JSON_FILE = os.path.join(DATA_DIR, "trading_ledger.json")
@@ -225,7 +227,8 @@ STOP_COOLDOWN_FILE = os.path.join(DATA_DIR, "stop_cooldown.json")
 CIRCUIT_BREAKER_FILE = os.path.join(DATA_DIR, "circuit_breaker.json")
 NEWS_SENTIMENT_FILE = os.path.join(DATA_DIR, "news_sentiment.json")
 AI_POSITION_MANAGEMENT_FILE = os.path.join(DATA_DIR, "ai_position_management.json")
-TRADER_LOCK_FILE = os.path.join(DATA_DIR, ".ai_factor_trader.lock")
+_ACCOUNT_ID = os.environ.get("ASTRA_ACCOUNT_ID", "").strip()
+TRADER_LOCK_FILE = os.path.join(DATA_DIR, f".ai_factor_trader{'.' + _ACCOUNT_ID if _ACCOUNT_ID else ''}.lock")
 TRADER_SLOT_FILE = os.path.join(DATA_DIR, ".ai_factor_trader_slot.json")
 
 try:

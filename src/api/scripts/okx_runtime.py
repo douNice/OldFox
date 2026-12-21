@@ -37,6 +37,7 @@ class OKXEnvironment:
     base_url: str = "https://www.okx.com"
     source: str = "environment"
     venue: str = "okx"
+    account_id: str = ""
 
     @property
     def simulated(self) -> bool: return self.mode in ("demo", "testnet", "sandbox")
@@ -50,7 +51,9 @@ class OKXEnvironment:
         seed = f"{self.mode}:{self.api_key}".encode()
         return hashlib.sha256(seed).hexdigest()[:12] if self.api_key else f"{self.mode}-not-configured"
     @property
-    def identity(self) -> str: return f"{self.venue}:{self.mode}:{self.fingerprint}"
+    def identity(self) -> str:
+        base = f"{self.venue}:{self.mode}:{self.fingerprint}"
+        return f"{base}:{self.account_id}" if self.account_id else base
 
 
 VenueEnvironment = OKXEnvironment
@@ -78,7 +81,7 @@ def _resolve_venue_base_url(venue: str, mode: str, env: Mapping[str, str]) -> st
         return "https://www.okx.com"
 
 
-def selected_environment(values: Mapping[str, str] | None = None) -> OKXEnvironment:
+def _selected_environment(values: Mapping[str, str] | None = None) -> OKXEnvironment:
     env = dict(_load_dotenv() if values is None else values)
     from astra_backend.editions import get_edition
 
@@ -125,6 +128,29 @@ def selected_environment(values: Mapping[str, str] | None = None) -> OKXEnvironm
     base_url = _resolve_venue_base_url(venue, mode, env)
     src = "separate-credentials" if env.get(f"{prefix}_API_KEY") else "legacy-shared-key"
     return OKXEnvironment(mode, api_key, secret_key, "", base_url, src, venue=venue)
+
+
+def _account_override(values: Mapping[str, str] | None) -> OKXEnvironment | None:
+    """多账户运行进程：交易身份由账户注册表注入（凭证已按账户隔离）。"""
+    account_id = str((values or os.environ).get("ASTRA_ACCOUNT_ID") or "").strip()
+    if not account_id:
+        return None
+    try:
+        from astra_backend.trading_accounts import runtime_overrides
+    except Exception:
+        return None
+    over = runtime_overrides(account_id)
+    if not over:
+        return None
+    venue = over["venue"]
+    base_url = _resolve_venue_base_url(venue, over["mode"], dict(values or os.environ))
+    return OKXEnvironment(
+        over["mode"], over["api_key"], over["secret_key"], over["passphrase"],
+        base_url, "multi-account", venue=venue, account_id=over["account_id"])
+
+
+def selected_environment(values: Mapping[str, str] | None = None) -> OKXEnvironment:
+    return _account_override(values) or _selected_environment(values)
 
 
 _FROZEN_ENVIRONMENT: OKXEnvironment | None = None

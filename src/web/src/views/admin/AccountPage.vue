@@ -97,6 +97,135 @@ const posMark = (p: any) => p.markPx ?? p.mark_px;
 const posMargin = (p: any) => p.margin_usdt ?? p.margin;
 const posUpl = (p: any) => p.upl;
 const posLiq = (p: any) => p.liqPx ?? p.liq_px ?? p.liq;
+
+/* ── 多交易账户：每个账户独立进程、独立数据目录与风控 ─────────────────────── */
+type SubAccount = {
+  id: string;
+  name: string;
+  venue: string;
+  environment: 'demo' | 'live';
+  enabled: boolean;
+  has_credentials: boolean;
+  fingerprint?: string;
+  data_dir?: string;
+};
+
+const subAccounts = ref<SubAccount[]>([]);
+const subsLoading = ref(false);
+const subsError = ref('');
+const editingId = ref<string | null>(null);
+const formOpen = ref(false);
+const saving = ref(false);
+const testing = ref(false);
+const testResult = ref('');
+const form = ref({ name: '', venue: 'okx', environment: 'demo' as 'demo' | 'live', enabled: true, api_key: '', secret_key: '', passphrase: '' });
+
+async function loadSubAccounts() {
+  subsLoading.value = true;
+  subsError.value = '';
+  try {
+    const res = await api('/api/v1/admin/trading-accounts');
+    subAccounts.value = Array.isArray(res.accounts) ? res.accounts : [];
+  } catch (e: any) {
+    subsError.value = e?.message || String(e);
+  } finally {
+    subsLoading.value = false;
+  }
+}
+
+function resetForm(account?: SubAccount) {
+  editingId.value = account?.id ?? null;
+  form.value = {
+    name: account?.name ?? '',
+    venue: account?.venue ?? 'okx',
+    environment: account?.environment ?? 'demo',
+    enabled: account?.enabled ?? true,
+    api_key: '',
+    secret_key: '',
+    passphrase: '',
+  };
+  testResult.value = '';
+}
+
+function openCreate() {
+  resetForm();
+  formOpen.value = true;
+}
+
+function openEdit(account: SubAccount) {
+  resetForm(account);
+  formOpen.value = true;
+}
+
+async function saveSubAccount() {
+  saving.value = true;
+  subsError.value = '';
+  try {
+    if (editingId.value) {
+      await api(`/api/v1/admin/trading-accounts/${editingId.value}`, {
+        method: 'PUT',
+        body: JSON.stringify(form.value),
+      });
+    } else {
+      await api('/api/v1/admin/trading-accounts', {
+        method: 'POST',
+        body: JSON.stringify(form.value),
+      });
+    }
+    formOpen.value = false;
+    await loadSubAccounts();
+  } catch (e: any) {
+    subsError.value = e?.message || String(e);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function toggleSubAccount(account: SubAccount) {
+  try {
+    await api(`/api/v1/admin/trading-accounts/${account.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ enabled: !account.enabled }),
+    });
+    await loadSubAccounts();
+  } catch (e: any) {
+    subsError.value = e?.message || String(e);
+  }
+}
+
+async function removeSubAccount(account: SubAccount) {
+  if (!window.confirm(t('admin.account.sub.confirmDelete').replace('{name}', account.name))) return;
+  try {
+    await api(`/api/v1/admin/trading-accounts/${account.id}`, { method: 'DELETE' });
+    await loadSubAccounts();
+  } catch (e: any) {
+    subsError.value = e?.message || String(e);
+  }
+}
+
+async function testSubAccount() {
+  if (!editingId.value) {
+    testResult.value = t('admin.account.sub.saveFirst');
+    return;
+  }
+  testing.value = true;
+  testResult.value = '';
+  try {
+    const res = await api(`/api/v1/admin/trading-accounts/${editingId.value}/test-connection`, {
+      method: 'POST',
+      body: JSON.stringify({ api_key: form.value.api_key, secret_key: form.value.secret_key, passphrase: form.value.passphrase }),
+    });
+    testResult.value = res.ok
+      ? `${t('admin.account.sub.testOk')} ${res.latency_ms ?? ''}ms`
+      : `${t('admin.account.sub.testFail')}：${res.error || res.message || '--'}`;
+  } catch (e: any) {
+    testResult.value = `${t('admin.account.sub.testFail')}：${e?.message || String(e)}`;
+  } finally {
+    testing.value = false;
+  }
+}
+
+onMounted(loadSubAccounts);
 </script>
 
 <template>
@@ -118,6 +247,91 @@ const posLiq = (p: any) => p.liqPx ?? p.liq_px ?? p.liq;
     </PageHeader>
 
     <p v-if="loadError" class="text-xs down" role="alert">{{ t('admin.account.loadError') }}：{{ loadError }}</p>
+
+    <!-- 多交易账户 -->
+    <section class="rounded-lg border border-[var(--line-1)] bg-[var(--surface-1)] p-4">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <h2 class="text-xs font-semibold text-[var(--ink-1)]">{{ t('admin.account.sub.title') }}</h2>
+        <button type="button" class="btn btn-quiet btn-sm" @click="openCreate">{{ t('admin.account.sub.add') }}</button>
+      </div>
+      <p class="text-3xs text-[var(--ink-3)] mb-2">{{ t('admin.account.sub.desc') }}</p>
+      <p v-if="subsError" class="text-xs down mb-2" role="alert">{{ subsError }}</p>
+      <BaseEmpty v-if="!subAccounts.length && !subsLoading" :text="t('admin.account.sub.empty')" />
+      <div v-else class="overflow-x-auto">
+        <table class="table w-full" :aria-label="t('admin.account.sub.title')">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('admin.account.sub.name') }}</th>
+              <th scope="col">{{ t('admin.account.sub.venue') }}</th>
+              <th scope="col">{{ t('admin.account.sub.env') }}</th>
+              <th scope="col">{{ t('admin.account.sub.status') }}</th>
+              <th scope="col">{{ t('admin.account.sub.credential') }}</th>
+              <th scope="col" class="col-num">{{ t('admin.account.sub.actions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="a in subAccounts" :key="a.id">
+              <td class="font-semibold">{{ a.name }}<span class="ml-1.5 font-mono text-3xs text-[var(--ink-3)]">{{ a.id }}</span></td>
+              <td class="font-mono uppercase">{{ a.venue }}</td>
+              <td><span class="tag">{{ a.environment === 'live' ? t('admin.account.sub.live') : t('admin.account.sub.demo') }}</span></td>
+              <td>
+                <button type="button" class="link" @click="toggleSubAccount(a)">
+                  <span :class="a.enabled ? 'up' : 'text-[var(--ink-3)]'">{{ a.enabled ? t('admin.account.sub.running') : t('admin.account.sub.paused') }}</span>
+                </button>
+              </td>
+              <td class="font-mono text-3xs">{{ a.has_credentials ? a.fingerprint : t('admin.account.sub.noCredential') }}</td>
+              <td class="col-num whitespace-nowrap">
+                <button type="button" class="btn btn-quiet btn-sm" @click="openEdit(a)">{{ t('admin.account.sub.edit') }}</button>
+                <button type="button" class="btn btn-quiet btn-sm ml-1 down" @click="removeSubAccount(a)">{{ t('admin.account.sub.remove') }}</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div v-if="formOpen" class="mt-3 rounded-md border border-[var(--line-1)] p-3 space-y-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+          <label class="text-3xs text-[var(--ink-3)]">{{ t('admin.account.sub.name') }}
+            <input v-model="form.name" class="input w-full mt-0.5" type="text" />
+          </label>
+          <label class="text-3xs text-[var(--ink-3)]">{{ t('admin.account.sub.venue') }}
+            <select v-model="form.venue" class="input w-full mt-0.5">
+              <option value="okx">OKX</option>
+              <option value="gate">Gate</option>
+            </select>
+          </label>
+          <label class="text-3xs text-[var(--ink-3)]">{{ t('admin.account.sub.env') }}
+            <select v-model="form.environment" class="input w-full mt-0.5">
+              <option value="demo">{{ t('admin.account.sub.demo') }}</option>
+              <option value="live">{{ t('admin.account.sub.live') }}</option>
+            </select>
+          </label>
+          <label class="text-3xs text-[var(--ink-3)]">{{ t('admin.account.sub.status') }}
+            <select v-model="form.enabled" class="input w-full mt-0.5">
+              <option :value="true">{{ t('admin.account.sub.running') }}</option>
+              <option :value="false">{{ t('admin.account.sub.paused') }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <label class="text-3xs text-[var(--ink-3)]">API Key
+            <input v-model="form.api_key" class="input w-full mt-0.5 font-mono" type="password" autocomplete="off" :placeholder="editingId ? t('admin.account.sub.keepBlank') : ''" />
+          </label>
+          <label class="text-3xs text-[var(--ink-3)]">Secret
+            <input v-model="form.secret_key" class="input w-full mt-0.5 font-mono" type="password" autocomplete="off" :placeholder="editingId ? t('admin.account.sub.keepBlank') : ''" />
+          </label>
+          <label class="text-3xs text-[var(--ink-3)]">Passphrase
+            <input v-model="form.passphrase" class="input w-full mt-0.5 font-mono" type="password" autocomplete="off" :placeholder="editingId ? t('admin.account.sub.keepBlank') : ''" />
+          </label>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" class="btn btn-primary btn-sm" :disabled="saving" @click="saveSubAccount">{{ t('admin.account.sub.save') }}</button>
+          <button type="button" class="btn btn-quiet btn-sm" :disabled="testing" @click="testSubAccount">{{ t('admin.account.sub.test') }}</button>
+          <button type="button" class="btn btn-quiet btn-sm" @click="formOpen = false">{{ t('admin.account.sub.cancel') }}</button>
+          <span v-if="testResult" class="text-3xs font-mono text-[var(--ink-2)]">{{ testResult }}</span>
+        </div>
+      </div>
+    </section>
 
     <!-- 主指标 -->
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
