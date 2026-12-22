@@ -22,21 +22,58 @@ const account = ref<Record<string, any>>({});
 const positions = ref<any[]>([]);
 const orders = ref<any[]>([]);
 const updatedAt = ref('');
+/** 账户快照中单段取数的错误（余额/持仓/挂单各自独立） */
+const sectionErrors = ref<Record<string, string>>({});
+/** 空串代表主账户（沿用 /api/all），否则为子账户 ID */
+const selectedId = ref('');
+
+/** 交易所余额明细 → 页面指标字段；缺值保持 undefined 由 fmt 显示 -- */
+function parseBalance(balances: any): Record<string, any> {
+  const rows = Array.isArray(balances) ? balances : [];
+  const details = rows.length && Array.isArray(rows[0]?.details) ? rows[0].details : [];
+  const usdt = details.find((d: any) => d?.ccy === 'USDT');
+  if (!usdt) return {};
+  return {
+    total_eq: usdt.eq,
+    avail_eq: usdt.availBal,
+    cash_bal: usdt.cashBal,
+    upl: usdt.upl,
+  };
+}
 
 async function load() {
   loading.value = true;
   loadError.value = '';
+  sectionErrors.value = {};
   try {
-    const res = await api('/api/all');
-    account.value = res.account || {};
-    positions.value = Array.isArray(res.positions) ? res.positions : [];
-    orders.value = Array.isArray(res.pending_orders) ? res.pending_orders : [];
-    updatedAt.value = String(res.timestamp || '');
+    if (!selectedId.value) {
+      const res = await api('/api/all');
+      account.value = res.account || {};
+      positions.value = Array.isArray(res.positions) ? res.positions : [];
+      orders.value = Array.isArray(res.pending_orders) ? res.pending_orders : [];
+      updatedAt.value = String(res.timestamp || '');
+    } else {
+      const res = await api(`/api/v1/admin/trading-accounts/${selectedId.value}/snapshot`);
+      sectionErrors.value = res.errors || {};
+      account.value = parseBalance(res.balances);
+      positions.value = Array.isArray(res.positions) ? res.positions : [];
+      orders.value = Array.isArray(res.pending_orders) ? res.pending_orders : [];
+      updatedAt.value = String(res.fetched_at || '');
+      if (res.ready === false) loadError.value = String(res.error || '该账户尚未配置凭证');
+    }
   } catch (e: any) {
     loadError.value = e?.message || String(e);
   } finally {
     loading.value = false;
   }
+}
+
+function switchAccount() {
+  account.value = {};
+  positions.value = [];
+  orders.value = [];
+  updatedAt.value = '';
+  load();
 }
 
 onMounted(load);
@@ -247,6 +284,7 @@ onMounted(loadSubAccounts);
     </PageHeader>
 
     <p v-if="loadError" class="text-xs down" role="alert">{{ t('admin.account.loadError') }}：{{ loadError }}</p>
+    <p v-for="(msg, key) in sectionErrors" :key="key" class="text-xs down" role="alert">{{ key }}：{{ msg }}</p>
 
     <!-- 多交易账户 -->
     <section class="rounded-lg border border-[var(--line-1)] bg-[var(--surface-1)] p-4">
@@ -255,6 +293,13 @@ onMounted(loadSubAccounts);
         <button type="button" class="btn btn-quiet btn-sm" @click="openCreate">{{ t('admin.account.sub.add') }}</button>
       </div>
       <p class="text-3xs text-[var(--ink-3)] mb-2">{{ t('admin.account.sub.desc') }}</p>
+      <div class="flex items-center gap-2 mb-3">
+        <label class="text-3xs text-[var(--ink-3)]" for="account-switch">{{ t('admin.account.sub.switch') }}</label>
+        <select id="account-switch" v-model="selectedId" class="input" @change="switchAccount">
+          <option value="">{{ t('admin.account.sub.primary') }}</option>
+          <option v-for="a in subAccounts" :key="a.id" :value="a.id">{{ a.name }} · {{ a.id }}</option>
+        </select>
+      </div>
       <p v-if="subsError" class="text-xs down mb-2" role="alert">{{ subsError }}</p>
       <BaseEmpty v-if="!subAccounts.length && !subsLoading" :text="t('admin.account.sub.empty')" />
       <div v-else class="overflow-x-auto">

@@ -45,6 +45,8 @@ export const zhAdminAccount = {
     testOk: '连接成功',
     testFail: '连接失败',
     confirmDelete: '确定删除账户 {name}？历史交易数据默认保留。',
+    switch: '查看账户',
+    primary: '主账户',
   },
   pos: {
     title: '当前持仓',

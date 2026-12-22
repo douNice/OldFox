@@ -30,6 +30,7 @@ from astra_backend.dependencies import (
     DATA_DIR,
     STARTED_AT,
     REQUEST_SESSION,
+    REQUEST_USER_SESSION,
     admin_auth,
     okx,
     read_json,
@@ -48,6 +49,7 @@ from astra_backend.routers import (
     agent_router,
     control_plane_router,
     trading_accounts_router,
+    users_router,
 )
 from astra_backend.routers.system import (
     runtime_overview,
@@ -179,15 +181,19 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 @app.middleware("http")
 async def admin_session_context(request: Request, call_next):
     raw_token = request.headers.get("X-Astra-Session") or request.headers.get("X-R20-Session", "")
+    raw_user_token = request.headers.get("X-Astra-User-Session", "")
     token = REQUEST_SESSION.set(raw_token)
+    user_token = REQUEST_USER_SESSION.set(raw_user_token)
     try:
         response = await call_next(request)
         path = request.url.path
-        if path.startswith("/api/v1/admin") or path.startswith("/admin") or path.startswith("/api/v1/account"):
+        if (path.startswith("/api/v1/admin") or path.startswith("/admin")
+                or path.startswith("/api/v1/account") or path.startswith("/api/v1/user")):
             response.headers["Cache-Control"] = "private, no-cache, no-store, must-revalidate"
         return response
     finally:
         REQUEST_SESSION.reset(token)
+        REQUEST_USER_SESSION.reset(user_token)
 
 
 def _memory_service_call(name: str, *args, **kwargs):
@@ -296,6 +302,7 @@ app.include_router(agent_router)
 app.include_router(control_plane_router)
 app.include_router(dashboard_router)
 app.include_router(trading_accounts_router)
+app.include_router(users_router)
 
 # 静态资源与 SPA 壳挂载
 from astra_backend.web_shell import mount_static_assets  # noqa: E402

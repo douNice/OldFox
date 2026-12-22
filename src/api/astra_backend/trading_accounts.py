@@ -203,24 +203,42 @@ def _public(account: Mapping[str, Any]) -> dict[str, Any]:
     creds = load_credentials(account_id)
     view = dict(account)
     view.pop("secret_key", None)
+    # owner 是内部归属标识，不回显给前端（用户与管理员都不需要）。
+    view.pop("owner", None)
     view["has_credentials"] = bool(creds["api_key"] and creds["secret_key"])
     view["fingerprint"] = fingerprint(creds["api_key"])
     view["data_dir"] = str(account_data_dir(account_id))
     return view
 
 
-def list_accounts() -> list[dict[str, Any]]:
-    return [_public(a) for a in _load_registry()["accounts"]]
+def _owned_by(account: Mapping[str, Any], owner: str | int | None) -> bool:
+    """归属判定：``owner=None`` 表示不过滤（管理员视角）；否则必须精确匹配。
+
+    无 ``owner`` 字段的历史账户归属系统，普通用户看不到也改不了。
+    """
+    if owner is None:
+        return True
+    return str(account.get("owner") or "") == str(owner)
 
 
-def get_account(account_id: str) -> dict[str, Any] | None:
+def list_accounts(owner: str | int | None = None) -> list[dict[str, Any]]:
+    return [_public(a) for a in _load_registry()["accounts"] if _owned_by(a, owner)]
+
+
+def get_account(account_id: str, owner: str | int | None = None) -> dict[str, Any] | None:
     account = _find(_load_registry(), str(account_id or "").strip())
-    return _public(account) if account else None
+    if account is None or not _owned_by(account, owner):
+        return None
+    return _public(account)
+
+
+def count_accounts(owner: str | int) -> int:
+    return sum(1 for a in _load_registry()["accounts"] if _owned_by(a, owner))
 
 
 def create_account(*, name: str, venue: str, environment: str = "demo", enabled: bool = True,
                    api_key: str = "", secret_key: str = "", passphrase: str = "",
-                   seed_data: bool = True) -> dict[str, Any]:
+                   seed_data: bool = True, owner: str | int | None = None) -> dict[str, Any]:
     name = str(name or "").strip()
     if not name:
         raise TradingAccountError("账户名称不能为空")
@@ -245,6 +263,8 @@ def create_account(*, name: str, venue: str, environment: str = "demo", enabled:
         "created_at": now,
         "updated_at": now,
     }
+    if owner is not None:
+        record["owner"] = str(owner)
     registry["accounts"].append(record)
     _save_registry(registry)
     try:
@@ -260,11 +280,12 @@ def create_account(*, name: str, venue: str, environment: str = "demo", enabled:
 
 def update_account(account_id: str, *, name: str | None = None, venue: str | None = None,
                    environment: str | None = None, enabled: bool | None = None,
-                   api_key: str = "", secret_key: str = "", passphrase: str = "") -> dict[str, Any]:
+                   api_key: str = "", secret_key: str = "", passphrase: str = "",
+                   owner: str | int | None = None) -> dict[str, Any]:
     account_id = _require_id(account_id)
     registry = _load_registry()
     record = _find(registry, account_id)
-    if record is None:
+    if record is None or not _owned_by(record, owner):
         raise TradingAccountError("账户不存在")
     if name is not None:
         name = str(name).strip()
@@ -290,9 +311,12 @@ def update_account(account_id: str, *, name: str | None = None, venue: str | Non
     return _public(record)
 
 
-def delete_account(account_id: str, *, remove_data: bool = False) -> bool:
+def delete_account(account_id: str, *, remove_data: bool = False, owner: str | int | None = None) -> bool:
     account_id = _require_id(account_id)
     registry = _load_registry()
+    record = _find(registry, account_id)
+    if record is None or not _owned_by(record, owner):
+        return False
     before = len(registry["accounts"])
     registry["accounts"] = [a for a in registry["accounts"] if a.get("id") != account_id]
     if len(registry["accounts"]) == before:
@@ -306,10 +330,10 @@ def delete_account(account_id: str, *, remove_data: bool = False) -> bool:
 
 # ---- 运行期接入 -------------------------------------------------------------
 
-def runtime_overrides(account_id: str) -> dict[str, str] | None:
+def runtime_overrides(account_id: str, owner: str | int | None = None) -> dict[str, str] | None:
     """返回该账户的交易身份（交易所/环境/凭证）；未配置凭证时返回 None。"""
     account = _find(_load_registry(), str(account_id or "").strip())
-    if account is None:
+    if account is None or not _owned_by(account, owner):
         return None
     creds = load_credentials(account["id"])
     if not creds["api_key"] or not creds["secret_key"]:

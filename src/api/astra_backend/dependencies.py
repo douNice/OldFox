@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from astra_backend.config import settings, refresh_settings
 from astra_backend.admin_auth import AdminAuthStore
 from astra_backend.okx_client import OKXClient
+from astra_backend.user_auth import UserAuthStore
 
 ROOT = Path(__file__).resolve().parents[1]
 #: 仓库根（src/api 的父级的父级）；仓库根下路径一律基于 REPO_ROOT 构造
@@ -30,6 +31,9 @@ REQUEST_SESSION: ContextVar[str] = ContextVar("astra_admin_session", default="")
 
 okx = OKXClient()
 admin_auth = AdminAuthStore()
+user_auth = UserAuthStore()
+#: 普通用户会话的请求上下文（中间件从 `X-Astra-User-Session` 头写入）。
+REQUEST_USER_SESSION: ContextVar[str] = ContextVar("astra_user_session", default="")
 
 
 def app_attr(name: str, default: Any = None) -> Any:
@@ -89,6 +93,15 @@ def require_superadmin(x_astra_session: Any = None) -> dict[str, Any]:
         raise HTTPException(status_code=401, detail="管理员会话已失效，请重新登录")
     if user["role"] != "superadmin":
         raise HTTPException(status_code=403, detail="仅超级管理员可以执行此操作")
+    return user
+
+
+def require_user(x_user_session: Any = None) -> dict[str, Any]:
+    """校验普通用户会话；管理员会话在这里**不被接受**（两套身份彻底隔离）。"""
+    session_tok = x_user_session if isinstance(x_user_session, str) else REQUEST_USER_SESSION.get()
+    user = user_auth.validate_session(session_tok or "")
+    if not user:
+        raise HTTPException(status_code=401, detail="用户会话已失效，请重新登录")
     return user
 
 

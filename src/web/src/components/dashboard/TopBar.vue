@@ -8,6 +8,7 @@ import {
   ArrowUpCircle,
   Gift,
   Github,
+  UserRound,
 } from 'lucide-vue-next';
 import { publicTabs } from '../../config/nav';
 import { editionState } from '../../config/edition';
@@ -183,6 +184,11 @@ function go(path: string) {
             <Github class="h-3.5 w-3.5" aria-hidden="true" />
             <span class="sr-only">{{ t('common.opensInNewTab') }}</span>
           </a>
+
+          <RouterLink to="/user" class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-[var(--ink-3)] hover:bg-[var(--surface-2)] hover:text-[var(--ink-strong)]" aria-label="用户账户">
+            <UserRound class="h-4 w-4" aria-hidden="true" />
+            <span class="hidden sm:inline">用户账户</span>
+          </RouterLink>
 
           <!-- 偏好设置 -->
           <SettingsPopover />

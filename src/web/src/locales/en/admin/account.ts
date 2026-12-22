@@ -45,6 +45,8 @@ export const enAdminAccount = {
     testOk: 'Connected',
     testFail: 'Connection failed',
     confirmDelete: 'Delete account {name}? Historical trading data is kept by default.',
+    switch: 'View account',
+    primary: 'Primary account',
   },
   pos: {
     title: 'Open Positions',

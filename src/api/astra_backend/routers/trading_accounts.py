@@ -23,6 +23,7 @@ from astra_backend.trading_accounts import (
     runtime_overrides,
     update_account,
 )
+from astra_backend.trading_snapshot import account_snapshot
 
 router = APIRouter(tags=["trading-accounts"])
 
@@ -165,3 +166,16 @@ def admin_trading_account_runtime(
         "ready": overrides is not None,
         "identity": f"{overrides['venue']}:{overrides['mode']}:{overrides['account_id']}" if overrides else "",
     }
+
+
+@router.get("/api/v1/admin/trading-accounts/{account_id}/snapshot")
+def admin_trading_account_snapshot(
+    account_id: str,
+    x_astra_session: str | None = Header(default=None, alias="X-Astra-Session"),
+) -> dict[str, Any]:
+    """按账户读取余额、持仓与挂单（只读，直连交易所）。"""
+    require_admin_header(x_astra_session=x_astra_session)
+    account = get_account(account_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="账户不存在")
+    return account_snapshot(account)

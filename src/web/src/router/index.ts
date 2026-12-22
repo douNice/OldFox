@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useUserAuthStore } from '../stores/userAuth'
 import { useI18n } from '../composables/useI18n'
 import { allAdminItems } from '../config/nav'
 import { editionState } from '../config/edition'
@@ -17,6 +18,24 @@ const routes: RouteRecordRaw[] = [
   { path: '/history', name: 'dashboard-history', component: () => import('../layouts/DashboardLayout.vue'), meta: { isPublic: true, tab: 'history' } },
   { path: '/docs', name: 'docs', component: () => import('../views/docs/DocsView.vue'), meta: { isPublic: true } },
   { path: '/doc', redirect: '/docs' },
+  {
+    path: '/user/login',
+    name: 'user-login',
+    component: () => import('../views/user/UserAuthPage.vue'),
+    meta: { isPublic: true },
+  },
+  {
+    path: '/user/register',
+    name: 'user-register',
+    component: () => import('../views/user/UserAuthPage.vue'),
+    meta: { isPublic: true },
+  },
+  {
+    path: '/user',
+    name: 'user-center',
+    component: () => import('../views/user/UserCenterPage.vue'),
+    meta: { requiresUserAuth: true, isPublic: false },
+  },
   {
     path: '/admin',
     component: () => import('../layouts/AdminLayout.vue'),
@@ -106,6 +125,12 @@ router.onError((error) => {
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
+  const userAuth = useUserAuthStore()
+  if (to.meta.requiresUserAuth && !userAuth.isAuthenticated) {
+    userAuth.restoreSession()
+    if (!userAuth.isAuthenticated) return { name: 'user-login', query: { redirect: to.fullPath } }
+  }
+  if ((to.name === 'user-login' || to.name === 'user-register') && userAuth.isAuthenticated) return { name: 'user-center' }
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     // Try restore session from localStorage
     auth.restoreSession()

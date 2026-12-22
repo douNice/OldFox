@@ -129,5 +129,66 @@ class RuntimeTests(_Sandbox):
         self.assertEqual(target.read_text(encoding="utf-8"), "{}", "已存在时不覆盖账户自己的配置")
 
 
+class SnapshotRouteTests(_Sandbox):
+    """按账户读取余额/持仓/挂单：只读、独立取数、失败不伪造 0 值。"""
+
+    def _call(self, account_id, session="tok"):
+        from astra_backend.routers import trading_accounts as R
+        with mock.patch.object(R, "require_admin_header", return_value={"id": 1}):
+            return R.admin_trading_account_snapshot(account_id, x_astra_session=session)
+
+    def test_requires_session(self):
+        from astra_backend.routers import trading_accounts as R
+        account = self._create()
+        with self.assertRaises(Exception):
+            R.admin_trading_account_snapshot(account["id"], x_astra_session=None)
+
+    def test_missing_account_is_404(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as ctx:
+            self._call("acc_missing")
+        self.assertEqual(ctx.exception.status_code, 404)
+
+    def test_not_ready_without_credentials_has_no_zero_balances(self):
+        account = self._create()
+        TA._clear_credentials(account["id"])
+        out = self._call(account["id"])
+        self.assertFalse(out["ready"])
+        self.assertIsNone(out["balances"])
+        self.assertIn("凭证", out["error"])
+
+    def test_each_section_uses_the_selected_account_identity(self):
+        account = self._create(venue="okx", environment="live")
+        seen = {}
+
+        def fake_balances(env):
+            seen["env"] = env
+            return [{"details": [{"ccy": "USDT", "eq": "12"}]}]
+
+        def fake_positions(env):
+            seen["positions"] = env.account_id
+            return [{"instId": "BTC-USDT-SWAP"}]
+
+        def fake_orders(env):
+            raise RuntimeError("network down")
+
+        before = dict(os.environ)
+        from scripts import okx_rest
+        with mock.patch.object(okx_rest, "balances", fake_balances), \
+             mock.patch.object(okx_rest, "positions", fake_positions), \
+             mock.patch.object(okx_rest, "pending_orders", fake_orders):
+            out = self._call(account["id"])
+        self.assertEqual(seen["env"].account_id, account["id"])
+        self.assertEqual(seen["env"].mode, "live")
+        self.assertEqual(seen["env"].venue, "okx")
+        self.assertEqual(seen["env"].api_key, "key-aaaa")
+        self.assertEqual(seen["positions"], account["id"])
+        self.assertEqual(out["balances"][0]["details"][0]["eq"], "12")
+        self.assertIsNone(out["pending_orders"])
+        self.assertIn("pending_orders", out["errors"])
+        self.assertNotIn("balances", out["errors"])
+        self.assertEqual(dict(os.environ), before, "查询不得改动全局身份")
+
+
 if __name__ == "__main__":
     unittest.main()
